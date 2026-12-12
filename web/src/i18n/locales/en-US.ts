@@ -1822,7 +1822,7 @@ const enUS = {
           whitelistEmpty: 'The list is empty: no chat gets replies',
           note: 'Note (optional)',
           format:
-            'Chat format: person_<user id> for private chats, group_<group id> for groups; person_* / group_* match all private chats / all groups.',
+            'Chat format: person_<user id> for private chats, group_<group id> for groups. A chat entry also covers every forum topic in that chat; add #<thread id> to match one topic. person_* / group_* match all private chats / all groups.',
         },
         ignore: {
           title: 'Ignored messages',
