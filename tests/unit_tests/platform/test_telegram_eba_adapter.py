@@ -75,6 +75,25 @@ def base_message_payload(**overrides):
     return payload
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize('enabled', [False, True])
+async def test_reply_mention_setting_reaches_registered_message_handler(enabled):
+    adapter = make_adapter()
+    adapter.config['reply-to-bot-as-mention'] = enabled
+    adapter.bot_account_id = 'test_bot'
+    adapter.bot = SimpleNamespace(id=123456, first_name='Test Bot', username='test_bot')
+    adapter._dispatch_eba_event = AsyncMock()
+    chat = {'id': -123, 'type': 'supergroup', 'title': 'Group'}
+    original = base_message_payload(chat=chat, message_id=9, text='previous answer')
+    original['from'] = {'id': 123456, 'is_bot': True, 'first_name': 'Test Bot', 'username': 'test_bot'}
+    update = make_update({'message': base_message_payload(chat=chat, reply_to_message=original)})
+    handler = next(h for h in adapter.application.handlers[0] if isinstance(h, MessageHandler))
+    await handler.callback(update, None)
+    adapter._dispatch_eba_event.assert_awaited_once()
+    event = adapter._dispatch_eba_event.await_args.args[0]
+    assert RuntimeBot._augment_event_data(event.model_dump(), 'test_bot')['is_at_bot'] is enabled
+
+
 def test_telegram_adapter_registers_all_declared_update_handlers():
     adapter = make_adapter()
 

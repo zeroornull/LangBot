@@ -24,6 +24,7 @@ The adapter is registered as `telegram-omni`.
 | `token` | Yes | `""` | Telegram Bot API token from BotFather. |
 | `markdown_card` | No | `true` | Whether to render Markdown card style replies. |
 | `enable-stream-reply` | Yes | `false` | Whether to use Telegram streaming reply mode. |
+| `reply-to-bot-as-mention` | No | `false` | Treat direct group replies to this bot as mentions for `message.received`. Match the original sender by numeric bot ID, preserve the quoted text or caption, and emit at most one bot mention. |
 
 ## Events
 

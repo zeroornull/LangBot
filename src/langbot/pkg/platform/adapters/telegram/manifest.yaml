@@ -44,6 +44,18 @@ spec:
       type: boolean
       required: true
       default: false
+    - name: reply-to-bot-as-mention
+      label:
+        en_US: Treat Replies to This Bot as Mentions
+        zh_Hans: 将回复本机器人的消息视为 @ 提及
+        ja_JP: このボットへの返信をメンションとして扱う
+      description:
+        en_US: In groups and supergroups, members can trigger mention rules by replying directly to this bot’s messages without typing its @username.
+        zh_Hans: 在普通群和超级群中，成员直接回复本机器人的消息即可满足 @ 触发条件，无需手动输入 @用户名。
+        ja_JP: グループとスーパーグループでは、このボットのメッセージに直接返信すると、@ユーザー名を入力しなくてもメンションの起動条件を満たします。
+      type: boolean
+      required: false
+      default: false
 
   supported_events:
     - message.received
