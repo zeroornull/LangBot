@@ -1,0 +1,7 @@
+# LangBot v4.12.2, linux/amd64
+FROM docker.io/rockchin/langbot@sha256:ed496f73d234b3e0fb3324293d6eaf658e6506a690cc61f9ec9544267c038df2
+
+WORKDIR /app
+COPY src ./src
+ARG LANGBOT_BUILD_REVISION
+RUN python3 scripts/build/stamp_build_revision.py --revision "$LANGBOT_BUILD_REVISION"
