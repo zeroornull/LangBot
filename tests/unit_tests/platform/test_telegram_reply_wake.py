@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 import telegram
 
+from langbot.pkg.pipeline.resprule.rules.atbot import AtBotRule
 from langbot.pkg.platform.adapters.telegram.event_converter import TelegramEventConverter
 from langbot.pkg.platform.botmgr import RuntimeBot
 from langbot_plugin.api.entities.builtin.platform.events import MessageEditedEvent, MessageReceivedEvent
@@ -38,9 +39,9 @@ def make_update(*, author=BOT, chat_type='supergroup', original=None, edited=Fal
     return telegram.Update.de_json({'update_id': 1, 'edited_message' if edited else 'message': message}, bot=None)
 
 
-async def convert(update, **options):
+async def convert(update):
     bot = SimpleNamespace(id=BOT.id, first_name=BOT.first_name, username=BOT.username)
-    return await TelegramEventConverter.target2yiri(update, bot, BOT.username, **options)
+    return await TelegramEventConverter.target2yiri(update, bot, BOT.username)
 
 
 def assert_route(event, *, mentioned, text):
@@ -50,13 +51,17 @@ def assert_route(event, *, mentioned, text):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('options', [{}, {'reply_to_bot_as_mention': False}], ids=['default', 'disabled'])
-async def test_reply_to_bot_requires_opt_in(options):
-    event = await convert(make_update(), **options)
+@pytest.mark.parametrize('respond_at', [False, True])
+async def test_group_reply_to_bot_respects_at_bot_rule(respond_at):
+    event = await convert(make_update())
+    assert_route(event, mentioned=True, text='why?')
+    query = SimpleNamespace(adapter=SimpleNamespace(bot_account_id=BOT.username))
 
-    assert_route(event, mentioned=False, text='why?')
-    assert At not in event.message_chain
-    assert Quote not in event.message_chain
+    result = await AtBotRule(None).match('why?', event.message_chain, {'at': respond_at}, query)
+
+    assert result.matching is respond_at
+    assert At not in result.replacement
+    assert Quote in result.replacement
 
 
 @pytest.mark.asyncio
@@ -87,7 +92,7 @@ async def test_reply_to_bot_requires_opt_in(options):
     ids=['group', 'same-id-without-username', 'explicit-mention', 'addressed-command', 'topic-reply-to-photo'],
 )
 async def test_group_reply_to_bot_routes_once_and_preserves_quote(incoming, expected_text, expected_quote):
-    event = await convert(make_update(**incoming), reply_to_bot_as_mention=True)
+    event = await convert(make_update(**incoming))
 
     assert_route(event, mentioned=True, text=expected_text)
     chain = event.message_chain
@@ -123,7 +128,7 @@ async def test_group_reply_to_bot_routes_once_and_preserves_quote(incoming, expe
     ],
 )
 async def test_non_target_messages_stay_unaddressed(incoming):
-    event = await convert(make_update(**incoming), reply_to_bot_as_mention=True)
+    event = await convert(make_update(**incoming))
 
     assert_route(event, mentioned=False, text='why?')
     assert At not in event.message_chain
@@ -131,9 +136,9 @@ async def test_non_target_messages_stay_unaddressed(incoming):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(('author', 'enabled'), [(None, True), (OTHER_BOT, True), (BOT, False)])
-async def test_explicit_mention_still_routes_without_implicit_mention(author, enabled):
-    event = await convert(make_update(author=author, **MENTION), reply_to_bot_as_mention=enabled)
+@pytest.mark.parametrize('author', [None, OTHER_BOT])
+async def test_explicit_mention_still_routes_without_implicit_mention(author):
+    event = await convert(make_update(author=author, **MENTION))
 
     assert_route(event, mentioned=True, text='hello ')
     assert [part.target for part in event.message_chain if isinstance(part, At)] == [BOT.username]
@@ -142,7 +147,7 @@ async def test_explicit_mention_still_routes_without_implicit_mention(author, en
 
 @pytest.mark.asyncio
 async def test_editing_a_reply_does_not_add_a_mention_or_quote():
-    event = await convert(make_update(edited=True), reply_to_bot_as_mention=True)
+    event = await convert(make_update(edited=True))
 
     assert isinstance(event, MessageEditedEvent)
     assert At not in event.new_content

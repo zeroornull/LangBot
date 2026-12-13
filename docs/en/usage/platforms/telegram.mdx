@@ -36,7 +36,7 @@ The bot's streaming toggle does not make every tool call stream tokens. An Agent
 
 Click **Start** in a private chat first. For groups, add the bot to a test group and send a message that matches its trigger rules, such as a command addressed to the bot.
 
-To let members reply without typing `@username`, enable **Treat Replies to This Bot as Mentions** (`reply-to-bot-as-mention`, off by default) in the Telegram adapter settings and save. In groups and supergroups, a direct reply to this bot’s message then satisfies the mention rule and retains the original message as a quote. Private chats and replies to other users or bots are unaffected.
+In groups and supergroups, a direct reply to this bot’s message counts as a mention even if you omit `@username`. LangBot keeps the original message as a quote. Whether the bot responds still depends on the configured trigger and routing rules. Private chats and replies to other users or bots are unaffected.
 
 Disabling **Privacy Mode** is not mandatory for every group scenario. Telegram delivers different messages for directed commands, replies, administrator bots, and ordinary group traffic. To receive ordinary group messages, adjust privacy mode in BotFather and re-add the bot when Telegram requires it, or grant administrator status where appropriate. See [Telegram's privacy mode documentation](https://core.telegram.org/bots/features#privacy-mode).
 

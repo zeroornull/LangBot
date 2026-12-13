@@ -140,12 +140,7 @@ class TelegramAdapter(TelegramAPIMixin, abstract_platform_adapter.AbstractPlatfo
                     if legacy_event and type(legacy_event) in self.listeners:
                         await self.listeners[type(legacy_event)](legacy_event, self)
 
-                eba_event = await self.event_converter.target2yiri(
-                    update,
-                    self.bot,
-                    self.bot_account_id,
-                    reply_to_bot_as_mention=self.config.get('reply-to-bot-as-mention', False),
-                )
+                eba_event = await self.event_converter.target2yiri(update, self.bot, self.bot_account_id)
                 if eba_event:
                     await self._dispatch_eba_event(eba_event)
 

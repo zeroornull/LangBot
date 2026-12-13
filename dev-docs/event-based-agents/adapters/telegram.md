@@ -24,7 +24,6 @@ The adapter is registered as `telegram-omni`.
 | `token` | Yes | `""` | Telegram Bot API token from BotFather. |
 | `markdown_card` | No | `true` | Whether to render Markdown card style replies. |
 | `enable-stream-reply` | Yes | `false` | Whether to use Telegram streaming reply mode. |
-| `reply-to-bot-as-mention` | No | `false` | Treat direct group replies to this bot as mentions for `message.received`. Match the original sender by numeric bot ID, preserve the quoted text or caption, and emit at most one bot mention. |
 
 ## Events
 
@@ -43,6 +42,8 @@ Telegram declares these EBA events:
 - `platform.specific`
 
 For `message.received`, the adapter converts `message_thread_id` to a string in `MessageReceivedEvent.thread_id` only when `is_topic_message` is true. Ordinary replies keep `thread_id=None` even if Telegram supplies `message_thread_id`.
+
+For `message.received` in groups and supergroups, the adapter matches the sender of the directly replied-to message against the current bot’s numeric ID. On a match, the message chain includes one `At` for this bot and a `Quote` preserving the original text or caption. An explicit mention of the bot counts toward that single `At`. The usual mention and routing rules still determine whether the bot responds.
 
 `platform.specific` is currently used for Telegram-only callback and chat-member update payloads that do not yet have a more specific common event type.
 

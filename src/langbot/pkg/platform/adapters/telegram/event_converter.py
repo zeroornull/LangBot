@@ -66,8 +66,6 @@ class TelegramEventConverter(abstract_platform_adapter.AbstractEventConverter):
         update: Update,
         bot: telegram.Bot,
         bot_account_id: str,
-        *,
-        reply_to_bot_as_mention: bool = False,
     ) -> typing.Optional[platform_events.EBAEvent]:
         """Convert a Telegram Update to a unified EBA event.
 
@@ -83,9 +81,7 @@ class TelegramEventConverter(abstract_platform_adapter.AbstractEventConverter):
             and update.message.text is not None
             or (update.message and (update.message.photo or update.message.voice or update.message.document))
         ):
-            return await TelegramEventConverter._convert_message(
-                update, bot, bot_account_id, reply_to_bot_as_mention=reply_to_bot_as_mention
-            )
+            return await TelegramEventConverter._convert_message(update, bot, bot_account_id)
 
         # ---- Edited message event ----
         if update.edited_message:
@@ -134,14 +130,11 @@ class TelegramEventConverter(abstract_platform_adapter.AbstractEventConverter):
         update: Update,
         bot: telegram.Bot,
         bot_account_id: str,
-        *,
-        reply_to_bot_as_mention: bool,
     ) -> platform_events.MessageReceivedEvent:
         """Convert a Telegram message to MessageReceivedEvent."""
         message = update.message
         lb_message = await TelegramMessageConverter.target2yiri(message, bot, bot_account_id)
-        if reply_to_bot_as_mention:
-            apply_bot_reply_mention(lb_message, message, bot, bot_account_id)
+        apply_bot_reply_mention(lb_message, message, bot, bot_account_id)
 
         sender = _make_user(message.from_user) if message.from_user else platform_entities.User(id='')
         chat = message.chat
