@@ -53,11 +53,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Build and publish Core to GHCR
+      - name: Build and publish LangBot with the matching SDK and WebUI
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: Dockerfile.self-hosted
+          file: Dockerfile
+          target: langbot
           platforms: linux/amd64
           push: true
           build-args: LANGBOT_BUILD_REVISION=${{ github.sha }}
