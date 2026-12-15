@@ -54,6 +54,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: Build and publish LangBot with the matching SDK and WebUI
+        id: image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -69,3 +70,9 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:self-hosted
             ${{ env.IMAGE }}:sha-${{ github.sha }}
+      - name: Verify the published image and record its immutable reference
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE@$DIGEST"
+          printf '`%s@%s`\n' "$IMAGE" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
