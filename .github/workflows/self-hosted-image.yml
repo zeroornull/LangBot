@@ -1,4 +1,4 @@
-name: Self-hosted LangBot Core
+name: Self-hosted LangBot Image
 
 on:
   push:
