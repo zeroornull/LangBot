@@ -55,6 +55,23 @@ const zhHant = {
     },
   },
   cloudPlans: {
+    dedicated: {
+      title: '獨立環境',
+      description: '需要獨享的執行環境？可以在 LangBot Space 訂閱獨立環境。',
+      isolated: '獨享 LangBot 執行個體，資料庫和儲存空間與其他工作區隔離',
+      publicUrl: '附帶公網存取位址，24×7 不間斷處理訊息',
+      business: '適合正式業務和長期穩定運作',
+      cta: '查看獨立環境方案',
+    },
+    sandboxHelp:
+      'Agent 和工作區助手可以在沙箱中執行程式碼、處理檔案。每個沙箱 1 vCPU / 512 MiB，依實際執行秒數扣除點數，暫停期間不計費；接入自有 E2B 時不消耗平台點數。',
+    sandboxScopeCustom:
+      '可以在聊天應用中設定沙箱重用範圍，例如每個會話一個沙箱。',
+    sandboxScopeGlobal: '工作區內所有 Agent 和助手共用一個沙箱。',
+    sandboxLabel: '雲端沙箱',
+    sandboxNone: '不含平台雲端沙箱',
+    sandbox: '雲端沙箱 · 最多同時執行 {{count}} 個',
+    annualSave: '-17%',
     subscriptionUnavailable: '暫不可訂閱',
     subscriptionUnavailableHint:
       '此方案暫不接受新訂閱，請選擇其他方案。既有訂閱和已簽約的自動續費不受影響。',
@@ -108,9 +125,10 @@ const zhHant = {
     retention: '訊息記錄保留 {{count}} 天',
     retentionLabel: '訊息記錄保留時間',
     retentionHelp: '超過保留時間的訊息記錄會自動清理。',
-    credits: '每月贈送 {{count}} 模型積分',
-    creditsLabel: '每月贈送積分',
-    creditsHelp: '每個訂閱月自動發放，年付方案同樣按月發放。',
+    credits: '每月贈送 {{count}} 點數',
+    creditsLabel: '點數',
+    creditsHelp:
+      '每個訂閱月自動發放，年繳方案同樣按月發放。點數可用於 LangBot Models 模型呼叫、聯網搜尋和平台雲端沙箱。用完後可以在 LangBot Space 儲值，模型也可以改用自行接入的供應商。',
     platforms: '支援主流平台',
     excludedPlatforms: '不支援：{{platforms}}',
     allPlatforms: '支援目前所有可用平台',
@@ -124,6 +142,13 @@ const zhHant = {
     },
   },
   workspaceSandbox: {
+    boxDisabled: 'Box 未啟用',
+    enableHint:
+      '如需使用 Box，請聯絡執行個體管理員將 data/config.yaml 中的 box.enabled 設為 true，並重新啟動 LangBot。',
+    noneDetected: '未偵測到執行環境',
+    runtimeHint:
+      'Box 已啟用。請確認 Box 執行階段已啟動並連線至 LangBot，然後重新偵測。',
+    cloudHint: '請稍後重新偵測，或聯絡平台管理員。',
     available: '可用',
     activeBadge: '使用中',
     selectTitle: '選擇執行環境',
@@ -183,6 +208,19 @@ const zhHant = {
     current: '目前生效：{{backend}}',
     unsaved: '尚未儲存',
     configureE2b: '設定 E2B',
+    e2bModes: {
+      platformCheckHint: '僅檢查連線，不會建立沙箱或扣除積分。',
+      title: 'E2B 來源模式',
+      platformTitle: 'LangBot 官方雲沙盒',
+      platformDesc: '平台託管 CubeSandbox，免填金鑰，按秒扣除工作區積分。',
+      customTitle: '自有 E2B（BYO）',
+      customDesc: '使用自有 E2B / CubeSandbox 位址與金鑰，不消耗平台積分。',
+      platformSummary:
+        '預設規格：{{cpus}} 核 / {{gib}} GiB · 費率：{{perSec}} 積分/秒（{{perHour}} 積分/小時）',
+      platformPolicy:
+        '首次啟動最低計費 {{minSeconds}} 秒（續計按實際秒數） · 最低啟動餘額 {{minBalance}} 積分',
+      billingRulesLink: '檢視沙箱計費規則',
+    },
     apiUrl: 'API 位址',
     sandboxUrl: '沙盒服務位址',
     template: '範本',
@@ -385,6 +423,31 @@ const zhHant = {
     close: '關閉',
   },
   assistant: {
+    approvalMode: {
+      label: '審批模式',
+      current: '審批模式：{{mode}}',
+      default: '預設',
+      scopeHint: '對目前對話生效，新對話會沿用你上次的選擇。',
+      auto: '自動',
+      autoDescription:
+        '自動執行所有步驟（包括修改），只在需要你決策方案時停下。',
+      pre_approval: '預先審批',
+      pre_approvalDescription: '每次修改前先徵求同意，危險操作需要再次確認。',
+      checkpoint: '檢查點',
+      checkpointDescription:
+        '先由你批准計畫。計畫內的修改自動執行，危險或計畫外的步驟會停下等你。',
+      unsupported: '目前伺服器尚不支援審批模式。',
+      saveFailed: '切換審批模式失敗。',
+      autoApproved: '已自動執行',
+      autoApprovedHint: '依審批模式未經詢問直接執行。',
+      confirmDangerous: '我了解此操作有危險，且可能無法復原。',
+      planTitle: '確認這個計畫',
+      planHint:
+        '核准後，計畫內的修改會自動執行；危險或計畫外的操作仍會暫停等你確認。',
+      outsidePlanTitle: '計畫外的步驟需要確認',
+      outsidePlanHint:
+        '計畫內的修改已自動執行。下面的步驟不在已核准的計畫中或有危險，需要你再次確認。',
+    },
     feedback: {
       up: '有幫助',
       down: '沒幫助',
@@ -398,6 +461,8 @@ const zhHant = {
       title: '助手沙盒',
       about:
         '助手在這裡執行程式碼、處理檔案、寫外掛。整個工作區共用一個，檔案和裝過的相依套件會一直保留，成員之間看得到彼此的檔案。',
+      aboutEphemeral:
+        '雲端的助手沙盒是臨時的：閒置約 5 分鐘後會清空，裡面的檔案和裝過的依賴不會保留。需要留下的結果，請讓助手匯出成檔案。',
       enabled: '啟用',
       network: '允許連網',
       usage: '已用空間',
@@ -409,6 +474,7 @@ const zhHant = {
       fileGone: '檔案已過期或無法下載，可以讓助手重新匯出。',
       states: {
         running: '執行中',
+        ephemeral: '可用（臨時）',
         awake: '就緒',
         asleep: '休眠',
         empty: '未使用',
@@ -587,6 +653,15 @@ const zhHant = {
       '所選模型的存取權限不足。請檢查權限或切換模型後重試。',
     modelQuotaExceeded:
       '所選模型的額度不足以完成本次請求。請儲值或切換模型後重試。',
+    quotaTitle: '積分不足',
+    quotaLangBotModels:
+      'LangBot Models 積分不足以完成本次請求。儲值後可繼續，也可以換成自己接入的模型。',
+    quotaLangBotModelsMember:
+      'LangBot Models 積分不足以完成本次請求。積分由工作區擁有者的 LangBot 帳號支付，請聯絡擁有者儲值，或切換到其他模型。',
+    quotaOwnModel:
+      '所選模型的服務商回報額度不足。請到該服務商檢查餘額，或切換到其他模型。',
+    quotaTopUp: '儲值',
+    quotaModelSettings: '模型設定',
     modelRequestFailed: '所選模型請求失敗。請檢查模型服務或切換模型後重試。',
     error:
       '本輪未完成。請先檢查資源和操作結果，再傳訊息繼續；系統不會自動重試變更。',
@@ -1538,7 +1613,7 @@ const zhHant = {
     },
     langbotModels: 'LangBot 模型',
     spaceTrialTooltip:
-      '免費試用積分已就緒！使用 LangBot 帳號登入即可零設定使用雲端模型。',
+      '免費試用點數已就緒！透過 LangBot 帳號登入即可零設定使用雲端模型，點數也可用於聯網搜尋。',
     unlockModels: '登入以使用',
     editProvider: '編輯供應商',
     addProvider: '新增供應商',
@@ -2520,6 +2595,8 @@ const zhHant = {
     layout: {
       platformTools: '平台工具',
       hostTools: '插件與 MCP 工具',
+      skillActivationHint:
+        '還需勾選 activate 工具，Agent 才能讀取所選技能的使用說明。',
       toolsSheetDescription: '儲存 Agent 後生效。',
     },
     apiToolsSelectAll: '全選',
@@ -2532,6 +2609,8 @@ const zhHant = {
       autoRefreshLabel: '定時重新整理',
       autoRefreshOff: '定時重新整理：關閉',
       autoRefreshEvery: '每 {{seconds}} 秒重新整理',
+      runnerDiagnostics:
+        '{{runner}} 執行能力與授權 · {{missing}} 項所選資源無法使用',
       runStatus: '執行狀態',
       toolCalls: '工具呼叫',
       delivery: '訊息傳送',
@@ -2764,9 +2843,18 @@ const zhHant = {
     basicInfoDescription: '設定名稱、圖示和描述',
     runnerSettings: '執行器',
     advanced: '進階',
+    instructionsTitle: '預設指令',
+    instructionsPreview: '預覽',
+    instructionsPlaceholder:
+      '寫下這個 Agent 的職責、目標和輸出要求，支援 Markdown。',
+    instructionsEmpty: '還沒有可預覽的內容。',
     eventsAndTools: '事件與工具',
     eventsAndToolsDescription: '設置觸發範圍和可用工具。',
     bindableEvents: '可綁定事件範圍',
+    concurrencyTitle: '同時執行上限',
+    concurrencyHint:
+      '設定這個 Agent 最多可同時處理幾項任務（1–64）。達到上限後，新任務會排隊等候。設為 0 表示不限制。',
+    concurrencyQueued: '正在排隊中',
     bindableEventsDescription:
       '限制此 Agent 可被機器人事件路由選擇的事件範圍。通常保持預設即可。',
     configuredEvents: '已添加事件',
@@ -3976,10 +4064,10 @@ const zhHant = {
     adminAccountNote: '您在此處初始化使用的帳號將作為管理員帳號',
     register: '註冊',
     initWithSpace: '透過 LangBot 帳號初始化',
-    spaceRecommended: '推薦：使用官方提供的穩定模型 API 和雲服務',
+    spaceRecommended: '推薦：使用官方模型 API、聯網搜尋等雲端服務',
     spaceInfoTip1: 'Space 提供統一的帳戶鑑權服務，不會上傳您的任何敏感資訊。',
     spaceInfoTip2:
-      '使用 LangBot 帳號登入可使用 LangBot Models 等雲服務，您將會獲得一定的免費模型調用額度幫助您快速起步。',
+      '使用 LangBot 帳號登入後，可以用點數呼叫 LangBot Models 和聯網搜尋，並獲得一定的免費點數協助你快速起步。',
     spaceInfoTip3:
       '登入方式不會影響其他功能，您在任何情況下都可以配置使用其他來源的模型。',
     registerLocal: '註冊本地帳號',
@@ -4064,7 +4152,8 @@ const zhHant = {
     spaceStatus: 'LangBot 帳號',
     spaceBound: '已綁定',
     spaceNotBound: '未綁定',
-    spaceBoundDescription: '已綁定 LangBot 帳號，可使用官方模型 API 和雲服務',
+    spaceBoundDescription:
+      '已綁定 LangBot 帳號，可使用官方模型 API、聯網搜尋等雲端服務',
     bindSpace: '綁定 LangBot 帳號',
     bindSpaceDescription: '綁定後可使用官方模型 API 和雲服務',
     bindSpaceButton: '綁定',
@@ -4892,6 +4981,7 @@ const zhHant = {
       ok: '成功',
       denied: '被拒絕',
       error: '失敗',
+      unknown: '結果未知',
     },
     actions: {
       content_publish: '分享內容到 Space',
@@ -5339,6 +5429,15 @@ const zhHant = {
     connecting: '正在連線企業微信服務...',
     retry: '重試',
     robotNameNote: '機器人名稱無法自動取得，請手動填寫。',
+  },
+  zalo: {
+    connect: '連接 Zalo 私人機器人',
+    connecting: '正在連接 Zalo…',
+    scanQRCode: '請使用 Zalo 掃碼並在手機上確認。此機器人僅限掃碼者私訊。',
+    waitingForScan: '等待掃碼',
+    success: '已自動填入機器人權杖',
+    failed: '連接 Zalo 失敗',
+    retry: '重試',
   },
   qqofficial: {
     createBinding: '一鍵掃碼綁定 QQ 機器人',

@@ -350,6 +350,9 @@ class PersistenceManager:
         workspace_uuid = workspace_uuid.strip()
 
         def set_oss_tenant_scope(conn: sqlalchemy.Connection) -> None:
+            # A workspace UoW sets this value itself before yielding its session.
+            if conn.get_execution_options().get('langbot_explicit_workspace') == workspace_uuid:
+                return
             conn.execute(
                 sqlalchemy.text(f"SELECT set_config('{TENANT_SETTING}', :workspace_uuid, true)"),
                 {'workspace_uuid': workspace_uuid},
@@ -1797,6 +1800,18 @@ class PersistenceManager:
 
     def push_token_uow(self, token: str) -> TenantUnitOfWork:
         return self._scoped_uow(PersistenceScope.push_token(token))
+
+    def can_group_workspace_reads(self, workspace_uuid: str) -> bool:
+        """Only independent OSS PostgreSQL reads can share a pending lookup."""
+        if self.mode != PersistenceMode.OSS_COMPAT or getattr(getattr(self, 'db', None), 'name', None) != 'postgresql':
+            return False
+        if self._active_transaction.get() is not None:
+            return False
+        boundary = self._active_scope.get()
+        return boundary is None or (
+            boundary.owner_task is asyncio.current_task()
+            and boundary.scope == PersistenceScope.workspace(workspace_uuid)
+        )
 
     def current_session(self) -> sqlalchemy_asyncio.AsyncSession | None:
         """Return the transaction-bound session for the current task, if any."""

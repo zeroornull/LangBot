@@ -8,7 +8,7 @@ from langbot_plugin.api.entities.builtin.platform.message import File, MessageCh
 from langbot_plugin.box.errors import BoxValidationError
 from langbot.pkg.box.runner import RunnerBoxService, RunBoxBinding, exported_message
 from tests.utils.artifact_store import seed_run, _artifact_store  # noqa: F401 -- fixture
-from tests.unit_tests.box.test_box_service import _CONTEXT
+from tests.utils.box import BOX_CONTEXT as _CONTEXT
 
 
 def service():
@@ -74,8 +74,8 @@ async def test_plugin_cannot_supply_mount_or_limit_overrides():
             await api.acquire('ws', {'reuse_key': 'global', 'options': {field: '/etc'}})
     api.box.create_session.assert_not_called()
     api.box.managed_admission_required = True
-    with pytest.raises(BoxValidationError, match='global'):
-        await api.acquire('ws', {'reuse_key': 'other'})
+    await api.acquire('ws', {'reuse_key': 'other'})
+    assert api.box.create_session.await_args.args[1]['session_id'].startswith('runner-')
 
 
 @pytest.mark.asyncio

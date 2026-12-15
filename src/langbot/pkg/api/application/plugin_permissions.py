@@ -12,9 +12,14 @@ from ...entity.persistence.plugin import PluginSetting
 from ...utils import constants
 from ..authz import Permission, has_permission, require_permission
 from ..context import PrincipalContext, PrincipalType, RequestContext, WorkspaceContext
-from .contracts import ApplicationAPIError, ApplicationAPIException
+from .contracts import ApplicationAPIError, ApplicationAPIException, Operation
 from .operation_docs import DOMAINS, get_operation_doc
-from .plugin_capabilities import CAPABILITY_PERMISSIONS, DANGEROUS_CAPABILITIES, LEGACY_CAPABILITIES
+from .plugin_capabilities import (
+    CAPABILITY_PERMISSIONS,
+    DANGEROUS_CAPABILITIES,
+    LEGACY_CAPABILITIES,
+    TOOL_SOURCE_CAPABILITIES,
+)
 from .tool_grants import validate_grant_change
 
 
@@ -52,6 +57,18 @@ def read_declaration(manifest: dict) -> dict | None:
     return PluginPermissions.model_validate(spec['permissions']).model_dump()
 
 
+def _catalog_only(declaration: dict | None) -> bool:
+    """A standalone '*' offers the public catalog for selection without requesting grants."""
+    return declaration is not None and declaration.get('workspace_operations') == ['*']
+
+
+def _plugin_operation(operation: Operation, *, public_only: bool) -> bool:
+    if operation.streaming or (operation.principals is not None and PrincipalType.PLUGIN not in operation.principals):
+        return False
+    doc = get_operation_doc(operation.operation_id, side_effect=operation.side_effect)
+    return doc.exposure == 'all' or (not public_only and operation.principals == frozenset({PrincipalType.PLUGIN}))
+
+
 def expand_declaration(ap, declaration: dict | None) -> dict:
     if declaration is None:
         return {'workspace_operations': [], 'capabilities': sorted(LEGACY_CAPABILITIES)}
@@ -62,6 +79,13 @@ def expand_declaration(ap, declaration: dict | None) -> dict:
 
         app_api = ApplicationAPI(ap)
     operations = app_api._operations
+    if _catalog_only(declaration):
+        return {
+            'workspace_operations': sorted(
+                name for name, op in operations.items() if _plugin_operation(op, public_only=True)
+            ),
+            'capabilities': sorted(set(parsed.capabilities)),
+        }
     expanded = set()
     for pattern in parsed.workspace_operations:
         if pattern.endswith('.*') and '*' not in pattern[:-2]:
@@ -75,15 +99,7 @@ def expand_declaration(ap, declaration: dict | None) -> dict:
             expanded.add(pattern)
     for name in sorted(expanded):
         operation = operations.get(name)
-        if (
-            operation is None
-            or operation.streaming
-            or (operation.principals is not None and PrincipalType.PLUGIN not in operation.principals)
-            or (
-                get_operation_doc(name, side_effect=operation.side_effect).exposure != 'all'
-                and operation.principals != frozenset({PrincipalType.PLUGIN})
-            )
-        ):
+        if operation is None or not _plugin_operation(operation, public_only=False):
             fail('invalid_input', 'Invalid plugin workspace operation', invalid_operations=[name])
     return {'workspace_operations': sorted(expanded), 'capabilities': sorted(set(parsed.capabilities))}
 
@@ -122,9 +138,10 @@ async def workspace_operation_grants(ap, context) -> dict[str, list[str]]:
     return grants
 
 
-async def load_installation(ap, workspace_uuid: str, installation_uuid: str):
+async def load_installation(ap, workspace_uuid: str, installation_uuid: str, *, enabled_only: bool = False):
+    """Read current installation state. Only the enabled field is available in the narrow projection."""
     result = await ap.persistence_mgr.execute_async(
-        sqlalchemy.select(PluginSetting).where(
+        sqlalchemy.select(PluginSetting.enabled if enabled_only else PluginSetting).where(
             PluginSetting.workspace_uuid == workspace_uuid,
             PluginSetting.installation_uuid == installation_uuid,
         )
@@ -134,6 +151,8 @@ async def load_installation(ap, workspace_uuid: str, installation_uuid: str):
         fail('not_found', 'Plugin installation not found')
     if isinstance(row[0], PluginSetting):
         return row[0]
+    if enabled_only:
+        return row
     return PluginSetting(**dict(row._mapping))
 
 
@@ -166,10 +185,13 @@ async def authorize_action(ap, binding, action: str, data: dict) -> None:
     from langbot_plugin.entities.io.actions.enums import PluginToRuntimeAction
     from .plugin_capabilities import ACTION_CAPABILITIES, APPLICATION_ACTIONS, BINARY_STORAGE_ACTIONS, CONTEXT_ACTIONS
 
-    setting = await load_installation(ap, binding.workspace_uuid, binding.installation_uuid)
+    # Context APIs still check the live installation on every call. They do
+    # not consume the configuration, manifest or grant documents.
+    context_only = action in CONTEXT_ACTIONS or action in APPLICATION_ACTIONS
+    setting = await load_installation(ap, binding.workspace_uuid, binding.installation_uuid, enabled_only=context_only)
     if not setting.enabled:
         fail('permission_denied', 'Plugin installation is not enabled')
-    if action in CONTEXT_ACTIONS or action in APPLICATION_ACTIONS:
+    if context_only:
         return
     if data.get('bot_uuid') == constants.WEBSOCKET_PROXY_BOT_UUID:
         # The debug proxy bot is in-memory only and never has a ``bots`` row;
@@ -221,14 +243,7 @@ async def authorize_action(ap, binding, action: str, data: dict) -> None:
                 return
         if tool is None:
             fail('not_found', 'Tool not found')
-        # Native and builtin both name the sandbox tool loader (see ToolManager).
-        capability = {
-            'plugin': 'plugin_tools',
-            'mcp': 'mcp',
-            'builtin': 'sandbox',
-            'native': 'sandbox',
-            'skill': 'sandbox',
-        }.get(tool['source'])
+        capability = TOOL_SOURCE_CAPABILITIES.get(tool['source'])
         data['_permission_tool_source'] = {key: tool[key] for key in ('source', 'source_id') if key in tool}
     if capability is None:
         fail('permission_denied', 'Plugin action has no capability mapping')
@@ -257,6 +272,8 @@ def describe_permissions(ap, context, setting) -> dict:
                 risk = doc.risk
                 label = doc.label
                 extra = {'domain': doc.domain, 'summary': doc.summary}
+                if _catalog_only(setting.permission_declaration):
+                    extra['opt_in'] = True
                 domains.add(doc.domain)
             else:
                 label = None
@@ -356,6 +373,9 @@ async def change_permissions(ap, context, setting, *, workspace_operations, capa
 
 async def auto_confirm_declared(ap, context, setting) -> dict:
     declaration = expand_declaration(ap, setting.permission_declaration)
+    if _catalog_only(setting.permission_declaration):
+        # Quick installs and upgrades retain the user's choices, including an empty selection.
+        declaration['workspace_operations'] = effective_grants(ap, setting)['workspace_operations']
     validate_grant_change(
         ap,
         context,

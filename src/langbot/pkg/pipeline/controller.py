@@ -6,6 +6,7 @@ import traceback
 
 from ..core import app
 from ..core import entities as core_entities
+from ..utils import perf
 from ..workspace.errors import WorkspaceError
 
 import langbot_plugin.api.entities.builtin.pipeline.query as pipeline_query
@@ -208,9 +209,7 @@ class Controller:
                     queries: list[pipeline_query.Query] = self.ap.query_pool.queries
 
                     for query in queries:
-                        session = await self.ap.sess_mgr.get_session(query)
-                        # Debug logging removed from tight loop to prevent excessive log generation
-                        # that can cause memory overflow in high-traffic scenarios
+                        session = self.ap.sess_mgr.get_scheduling_session(query)
 
                         if session._semaphore.locked():
                             if await self._try_claim_steering_before_session_slot(query):
@@ -243,7 +242,10 @@ class Controller:
                         # Reserve global capacity before creating the task.
                         # At most one selected query is held by this consumer
                         # while all pipeline slots are busy.
-                        await self.semaphore.acquire()
+                        trace_id = getattr(selected_query, '_message_log_trace', None)
+                        perf.record('pipeline.queue', getattr(selected_query, '_perf_enqueued', 0), trace_id=trace_id)
+                        with perf.span('pipeline.slot', trace_id=trace_id):
+                            await self.semaphore.acquire()
                     except asyncio.CancelledError:
                         await self._drop_selected_query(selected_query, selected_session)
                         raise

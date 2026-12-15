@@ -18,7 +18,7 @@ from ....entity.persistence.bot import Bot
 from ....entity.persistence.agent import Agent
 from ....entity.persistence.pipeline import LegacyPipeline
 from ...graph_secrets import masked_leftovers, restore_graph
-from ...secrets import SECRET_MASK
+from ....workflow.receipts import SECRET_MASK, WorkflowExecutionFailedError, hide, secret_settings
 from ....workflow.graph import CATALOG, validate
 from ....workflow.flow import blocking_issue, execute_flow
 from ....workflow.triggers import (
@@ -94,14 +94,6 @@ def without_secrets(graph):
     }
 
 
-def secret_settings(graph):
-    return {
-        item['key']: str(item['value'])
-        for item in (graph or {}).get('settings') or []
-        if isinstance(item, dict) and item.get('type') == 'secret' and item.get('key') and item.get('value')
-    }
-
-
 def public_graph(graph):
     """A graph to show: the values of secret settings stay on the server."""
     if not isinstance(graph, dict) or not graph.get('settings'):
@@ -146,30 +138,6 @@ def keep_secrets(graph, stored):
 
 def payload(value, secrets=()):
     return json.dumps(hide(MediaCache.redact_inline_images(value), secrets), ensure_ascii=False)
-
-
-def hide(value, secrets):
-    """Records never hold what a secret setting says."""
-    if not secrets:
-        return value
-    if isinstance(value, str):
-        for secret in secrets:
-            value = value.replace(secret, SECRET_MASK)
-        return value
-    if isinstance(value, dict):
-        return {key: hide(item, secrets) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [hide(item, secrets) for item in value]
-    return value
-
-
-class WorkflowExecutionFailedError(Exception):
-    """Raised when a workflow execution finishes with failed status."""
-
-    def __init__(self, execution_id: str, message: str) -> None:
-        super().__init__(message)
-        self.execution_id = execution_id
-        self.message = message
 
 
 class WorkflowService:
@@ -244,12 +212,9 @@ class WorkflowService:
 
     async def _create(self, context, workflow_data, action):
         workspace_uuid = require_workspace_uuid(context)
-        from .workspace_limits import workspace_limits
+        from .workspace_limits import ensure_processor_capacity
 
-        limitation = await workspace_limits(self.ap, workspace_uuid)
-        max_workflows = limitation.get('max_workflows', -1)
-        if max_workflows >= 0 and len(await self.get_workflows(context)) >= max_workflows:
-            raise ValueError(f'Maximum number of workflows ({max_workflows}) reached')
+        await ensure_processor_capacity(self.ap, context, workspace_uuid, 'workflow', self)
 
         workflow_uuid = str(uuid.uuid4())
         data = dict(workflow_data)
@@ -829,6 +794,18 @@ class WorkflowService:
                     )
         raise failure
 
+    async def _externalize_message_chain(self, workspace: str, chain):
+        """Move inline images of the trigger message into the media cache.
+
+        Persistent storage (the default) publishes media under a Workspace
+        scope. Self-hosted message handling runs without one, so bind the
+        run's Workspace here; Cloud already holds the same scope and nests.
+        """
+        tenant_scope = getattr(self.ap.persistence_mgr, 'tenant_scope', None)
+        scope = tenant_scope(workspace) if callable(tenant_scope) else contextlib.nullcontext()
+        async with scope:
+            return await self.ap.storage_mgr.media_cache.externalize_chain_dump(chain)
+
     async def _execute(
         self,
         execution_context,
@@ -900,7 +877,7 @@ class WorkflowService:
         )
         chain = (trigger_data or {}).get('message_chain', [])
         if chain:
-            chain = await self.ap.storage_mgr.media_cache.externalize_chain_dump(chain)
+            chain = await self._externalize_message_chain(workspace, chain)
             message['images'] = [part['url'] for part in chain if part.get('type') == 'Image' and part.get('url')]
             message['voice'] = next(
                 (part['url'] for part in chain if part.get('type') == 'Voice' and part.get('url')), None
@@ -1058,6 +1035,12 @@ class WorkflowService:
             raise cancellation
         if error:
             raise WorkflowExecutionFailedError(execution_uuid, hide(error, secrets))
+        if trigger_type == 'schedule' and not execution_context.bot_uuid:
+            runtime.step_count = len(steps)
+            runtime.step_summaries = [
+                {'name': str(step['node_name'])[:100], 'type': step['node_type'], 'state': step['status']}
+                for step in steps[:32]
+            ]
         return execution_uuid, runtime
 
     async def fail_stale_runs(self, context) -> int:
@@ -1178,7 +1161,7 @@ class WorkflowService:
         )
         result = await self.ap.persistence_mgr.execute_async(
             scope_statement(sqlalchemy.select(model).where(*filters), model, context)
-            .order_by(model.started_at.desc())
+            .order_by(model.started_at.desc(), model.uuid.desc())
             .limit(limit)
             .offset(offset)
         )

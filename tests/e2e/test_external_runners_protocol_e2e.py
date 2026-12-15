@@ -23,7 +23,7 @@ import httpx
 import pytest
 import yaml
 
-from tests.e2e.test_runner_plugin_runtime import _free_port, _init_and_auth, _install_qa_plugin, _wait_for_qa_runner
+from tests.e2e.utils.runner_runtime import free_port, init_and_auth, install_plugin, wait_for_runner
 from tests.e2e.utils import external_runner_simulators as simulators
 from tests.e2e.utils.config_factory import create_minimal_config, create_test_directories
 from tests.e2e.utils.process_manager import LangBotProcess, find_project_root
@@ -121,7 +121,7 @@ def deployment():
     )
     ports = set()
     while len(ports) < 3:
-        ports.add(_free_port())
+        ports.add(free_port())
     port, control, debug = ports
     with tempfile.TemporaryDirectory(prefix='external-runners-') as directory, contextlib.ExitStack() as stack:
         work = Path(directory)
@@ -204,7 +204,7 @@ def deployment():
         with patch.dict(os.environ, env, clear=True):
             assert core.start(), core.get_logs()
         client = stack.enter_context(httpx.Client(base_url=f'http://127.0.0.1:{port}', timeout=90, trust_env=False))
-        token = _init_and_auth(client)
+        token = init_and_auth(client)
         client.headers['Authorization'] = f'Bearer {token}'
         vendor_url, vendor = stack.enter_context(simulators.vendor_server())
         yield root, work, client, token, env, vendor_url, vendor, core, runtime, diagnostics
@@ -268,13 +268,19 @@ def api(response):
     return payload['data']
 
 
-def create_route(client, mode, runner, config, callback_url=None, *, command_settings=None):
-    pipeline = api(client.post('/api/v1/pipelines', json={'name': mode, 'description': ''}))['uuid']
-    path = f'/api/v1/pipelines/{pipeline}'
-    settings = api(client.get(path))['pipeline']['config']
-    settings['ai']['runner'] = {'id': runner, 'expire-time': 0}
-    settings['ai']['runner_config'] = {runner: config}
-    api(client.put(path, json={'config': settings}))
+def create_route(client, mode, runner, config, callback_url=None, *, command_settings=None, agent_config=None):
+    if agent_config is None:
+        target_type = 'pipeline'
+        target = api(client.post('/api/v1/pipelines', json={'name': mode, 'description': ''}))['uuid']
+        path = f'/api/v1/pipelines/{target}'
+        settings = api(client.get(path))['pipeline']['config']
+        settings['ai']['runner'] = {'id': runner, 'expire-time': 0}
+        settings['ai']['runner_config'] = {runner: config}
+        api(client.put(path, json={'config': settings}))
+    else:
+        target_type = 'agent'
+        settings = {'runner': {'id': runner}, 'runner_config': {runner: config}, **agent_config}
+        target = api(client.post('/api/v1/agents', json={'name': mode, 'kind': 'agent', 'config': settings}))['uuid']
     bot = api(
         client.post(
             '/api/v1/platform/bots',
@@ -296,8 +302,8 @@ def create_route(client, mode, runner, config, callback_url=None, *, command_set
                     {
                         'id': 'protocol',
                         'event_pattern': 'message.received',
-                        'target_type': 'pipeline',
-                        'target_uuid': pipeline,
+                        'target_type': target_type,
+                        'target_uuid': target,
                     }
                 ],
             },
@@ -425,7 +431,7 @@ def ensure_plugin_installed(root, directory, client, token, env, plugin):
     metadata = yaml.safe_load((source / 'manifest.yaml').read_text())['metadata']
     component = yaml.safe_load((source / 'components/runner/default.yaml').read_text())['metadata']['name']
     runner = f'plugin:{metadata["author"]}/{metadata["name"]}/{component}'
-    if runner in _wait_for_qa_runner(client, token, runner_id=runner, timeout=1):
+    if runner in wait_for_runner(client, token, runner_id=runner, timeout=1):
         return runner
     subprocess.run(
         [sys.executable, '-m', 'langbot_plugin.cli.__init__', 'build', '-o', str(directory)],
@@ -446,8 +452,8 @@ def ensure_plugin_installed(root, directory, client, token, env, plugin):
         config['paths'][plugin] = f'{source}\n*/artifacts/sha256/{digest}/code'
         with rcfile.open('w') as stream:
             config.write(stream)
-    _install_qa_plugin(client, token, package, runner)
-    assert runner in _wait_for_qa_runner(client, token, runner_id=runner)
+    install_plugin(client, token, package, runner)
+    assert runner in wait_for_runner(client, token, runner_id=runner)
     return runner
 
 
@@ -535,7 +541,7 @@ def run_protocol_case(deployment, mode, *, codex_http=False):
 
 
 @contextlib.contextmanager
-def protocol_route(deployment, case, mode, overrides=None, *, command_settings=None):
+def protocol_route(deployment, case, mode, overrides=None, *, command_settings=None, agent_config=None):
     root, work, client, token, env, base, vendor, _, _, diagnostics = deployment
     directory = work / case
     directory.mkdir()
@@ -550,7 +556,15 @@ def protocol_route(deployment, case, mode, overrides=None, *, command_settings=N
                 **command_settings,
                 'processors': command_settings.get('processors') or [{'plugin_id': author_name, 'enabled': True}],
             }
-        bot = create_route(client, case, runner, config, base + '/callback/' + case, command_settings=command_settings)
+        bot = create_route(
+            client,
+            case,
+            runner,
+            config,
+            base + '/callback/' + case,
+            command_settings=command_settings,
+            agent_config=agent_config,
+        )
         offsets = {work / name: (work / name).stat().st_size for name in SERVICE_LOGS}
         with contextlib.closing(sqlite3.connect(work / 'data/langbot.db')) as db:
             yield client, bot, runner, db, directory
@@ -577,20 +591,61 @@ def callback(vendor, case, bot, marker):
             return data
 
 
-@pytest.mark.parametrize('mode', ['acp', 'codex', 'claude'])
-def test_steering(deployment, mode):
-    case = mode + '-steering'
-    with protocol_route(deployment, case, mode) as (client, bot, runner, db, directory):
+def test_direct_agent_assets(deployment):
+    case = 'direct-agent-assets'
+    agent = {
+        'allowed_skills': ['visible'],
+        'allowed_tools': ['activate'],
+        'allowed_workspace_operations': ['bot.list', 'skill.create'],
+    }
+    with protocol_route(deployment, case, 'codex', agent_config=agent) as (client, bot, runner, db, _):
+        with contextlib.ExitStack() as cleanup:
+            for name in ('visible', 'hidden'):
+                body = {'name': name, 'instructions': f'fixture-instructions-{name}'}
+                skill = api(client.post('/api/v1/skills', json=body))['skill']
+                cleanup.callback(client.delete, f'/api/v1/skills/{name}')
+                if name == 'visible':
+                    revision = skill['revision']
+            cleanup.callback(client.delete, '/api/v1/skills/runner-created')
+            first = send_message(client, bot, 'WORKSPACE_MCP_PROBE', sync=False)['accepted_message_id']
+            callback(deployment[6], case, bot, 'WORKSPACE_OK')
+            terminal_conversation(db, bot, runner, f'platform:{bot}:{first}', 'completed')
+            (data,) = db.execute('SELECT metadata_json FROM agent_run WHERE bot_id=?', (bot,)).fetchone()
+            metadata = json.loads(data)
+            assert metadata['activated_skills'] == {'visible': revision}
+            diagnostics = metadata['runner_diagnostics']
+            created = api(client.get('/api/v1/skills/runner-created'))['skill']
+            assert created['instructions'].strip() == 'Saved by the external Runner'
+            assert diagnostics['granted']['workspace_operations'] == 2
+            assert diagnostics['granted']['skills'] == 1
+            assert diagnostics['skill_activation'] is True
+            assert diagnostics['steering'] == 'turn_boundary'
+
+
+@pytest.mark.parametrize(
+    'mode, direct',
+    [
+        pytest.param('acp', False, id='acp'),
+        pytest.param('codex', False, id='codex'),
+        pytest.param('claude', False, id='claude'),
+        pytest.param('codex', True, id='direct-agent'),
+    ],
+)
+def test_steering(deployment, mode, direct):
+    case = 'direct-agent-steering' if direct else mode + '-steering'
+    agent = {} if direct else None
+    followup = 'STEER_FOLLOWUP'
+    with protocol_route(deployment, case, mode, agent_config=agent) as (client, bot, runner, db, directory):
         first = send_message(client, bot, 'STEER_HOLD', sync=False)['accepted_message_id']
         wait_for((directory / 'steer-ready').exists, 'native prompt did not start')
-        send_message(client, bot, 'STEER_FOLLOWUP', sync=False)
+        send_message(client, bot, followup, sync=False)
         query = (
             "SELECT json_extract(metadata_json, '$.steering.status'), json_extract(metadata_json, '$.steering.delivery_id') "
             'FROM event_log WHERE bot_id=? AND input_summary=? ORDER BY id DESC LIMIT 1'
         )
 
         def state():
-            return db.execute(query, (bot, 'STEER_FOLLOWUP')).fetchone()
+            return db.execute(query, (bot, followup)).fetchone()
 
         try:
             wait_for(lambda: state() and state()[0] == 'queued', 'follow-up did not enter steering queue')
@@ -642,7 +697,7 @@ def test_acp_permission(deployment):
 
 @pytest.mark.parametrize('mode', ['dify', 'n8n', 'langflow', 'coze'])
 def test_asset_gateway(deployment, mode):
-    port = _free_port()
+    port = free_port()
     vendor = deployment[6]
     path = {
         'dify': '/dify/v1/chat-messages',
@@ -723,7 +778,7 @@ def daemon_worker(deployment, mode, case, *, command_settings=None, overrides=No
         db,
         directory,
     ):
-        port = _free_port()
+        port = free_port()
         author_name = runner.removeprefix('plugin:').rsplit('/', 1)[0]
         path = f'/api/v1/plugins/{author_name}/config'
         original = api(client.get(path))['config']
@@ -735,7 +790,7 @@ def daemon_worker(deployment, mode, case, *, command_settings=None, overrides=No
         }
 
         def wait_for_worker():
-            assert runner in _wait_for_qa_runner(client, token, runner_id=runner), f'{runner} did not re-register'
+            assert runner in wait_for_runner(client, token, runner_id=runner), f'{runner} did not re-register'
 
         def restore_config():
             wait_for_worker()

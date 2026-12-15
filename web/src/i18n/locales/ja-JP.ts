@@ -58,6 +58,26 @@ const jaJP = {
     },
   },
   cloudPlans: {
+    dedicated: {
+      title: '専用環境',
+      description:
+        '専用の実行環境が必要ですか？LangBot Space で専用環境を申し込めます。',
+      isolated:
+        '専用の LangBot インスタンス。データベースとストレージは他のワークスペースから分離',
+      publicUrl: '専用の公開 URL で 24 時間 365 日メッセージを処理',
+      business: '本番運用と長期の安定稼働向け',
+      cta: '専用環境プランを見る',
+    },
+    sandboxHelp:
+      'Agent とワークスペースアシスタントはサンドボックスでコードを実行し、ファイルを扱えます。各サンドボックスは 1 vCPU / 512 MiB で、実行秒数に応じてクレジットを消費します。一時停止中は課金されません。独自の E2B を接続した場合はプラットフォームのクレジットを消費しません。',
+    sandboxScopeCustom:
+      'チャットアプリごとにサンドボックスの共有範囲を設定できます（例：会話ごとに 1 つ）。',
+    sandboxScopeGlobal:
+      'ワークスペース内のすべての Agent とアシスタントで 1 つのサンドボックスを共有します。',
+    sandboxLabel: 'クラウドサンドボックス',
+    sandboxNone: 'プラットフォームのクラウドサンドボックスなし',
+    sandbox: 'クラウドサンドボックス · 同時に最大 {{count}} 個',
+    annualSave: '-17%',
     subscriptionUnavailable: '現在お申し込みできません',
     subscriptionUnavailableHint:
       'このプランは新規申込を停止しています。他のプランをお選びください。既存の契約と自動更新には影響しません。',
@@ -112,10 +132,10 @@ const jaJP = {
     retention: 'メッセージ履歴 · {{count}} 日間',
     retentionLabel: 'メッセージ履歴の保存期間',
     retentionHelp: '保存期間を過ぎた履歴は自動的に削除されます。',
-    credits: '毎月 {{count}} モデルクレジット',
-    creditsLabel: 'モデルクレジット',
+    credits: '毎月 {{count}} クレジット',
+    creditsLabel: 'クレジット',
     creditsHelp:
-      '年払いでも、契約の各月にクレジットが付与されます。クレジットが不足しても、独自に設定したモデルプロバイダーを引き続き利用できます。',
+      'サブスクリプションの月ごとに付与され、年払いでも毎月付与されます。クレジットは LangBot Models、Web 検索、プラットフォームのクラウドサンドボックスに使えます。不足したら LangBot Space でチャージするか、モデルを独自のプロバイダーに切り替えられます。',
     platforms: '主要プラットフォームに対応',
     excludedPlatforms: '対象外：{{platforms}}',
     allPlatforms: '現在利用可能なすべてのプラットフォーム',
@@ -129,6 +149,14 @@ const jaJP = {
     },
   },
   workspaceSandbox: {
+    boxDisabled: 'Box は無効です',
+    enableHint:
+      'Box を使用するには、インスタンス管理者に data/config.yaml の box.enabled を true に設定して LangBot を再起動するよう依頼してください。',
+    noneDetected: '実行環境が検出されませんでした',
+    runtimeHint:
+      'Box は有効です。Box Runtime が起動し、LangBot に接続されていることを確認してから、もう一度お試しください。',
+    cloudHint:
+      'しばらくしてから再確認するか、プラットフォーム管理者にお問い合わせください。',
     available: '利用可能',
     activeBadge: '使用中',
     selectTitle: '実行環境を選択',
@@ -193,6 +221,21 @@ const jaJP = {
     current: '現在の設定：{{backend}}',
     unsaved: '未保存',
     configureE2b: 'E2B を設定',
+    e2bModes: {
+      platformCheckHint:
+        '接続だけを確認します。サンドボックスは作成されず、クレジットも消費しません。',
+      title: 'E2B 接続ソース',
+      platformTitle: 'LangBot 公式サンドボックス',
+      platformDesc: 'プラットフォーム管理の CubeSandbox（クレジット秒課金）。',
+      customTitle: '独自 E2B (BYO)',
+      customDesc:
+        '独自の E2B / CubeSandbox エンドポイントとキーを使用（課金なし）。',
+      platformSummary:
+        '標準仕様: {{cpus}} vCPU / {{gib}} GiB · 料金: {{perSec}} クレジット/秒 ({{perHour}} クレジット/時)',
+      platformPolicy:
+        '初回最小課金: {{minSeconds}}秒 · 最小残高: {{minBalance}} クレジット',
+      billingRulesLink: 'サンドボックス課金ルールを見る',
+    },
     apiUrl: 'API URL',
     sandboxUrl: 'サンドボックス URL',
     template: 'テンプレート',
@@ -418,6 +461,33 @@ const jaJP = {
     close: '閉じる',
   },
   assistant: {
+    approvalMode: {
+      label: '承認モード',
+      current: '承認モード：{{mode}}',
+      default: 'デフォルト',
+      scopeHint: 'この会話に適用されます。新しい会話は前回の選択で始まります。',
+      auto: '自動',
+      autoDescription:
+        '変更を含むすべての手順を実行し、プランの選択が必要なときだけ停止します。',
+      pre_approval: '事前承認',
+      pre_approvalDescription:
+        '変更の前に毎回確認します。危険な操作には追加の確認が必要です。',
+      checkpoint: 'チェックポイント',
+      checkpointDescription:
+        '最初にプランを承認します。プラン内の変更は自動で実行され、危険な手順やプラン外の手順は停止します。',
+      unsupported: 'このサーバーはまだ承認モードに対応していません。',
+      saveFailed: '承認モードを変更できませんでした。',
+      autoApproved: '自動実行',
+      autoApprovedHint: '承認モードにより確認なしで実行されました。',
+      confirmDangerous:
+        'この操作が危険で、元に戻せない可能性があることを理解しました。',
+      planTitle: 'このプランを承認',
+      planHint:
+        '承認後、プラン内の変更は自動で実行されます。危険な操作やプラン外の操作は引き続き確認のため停止します。',
+      outsidePlanTitle: 'プラン外の手順を確認',
+      outsidePlanHint:
+        '承認済みプラン内の変更は自動で実行されました。以下の手順はプラン外または危険なため、確認が必要です。',
+    },
     feedback: {
       up: '役に立った',
       down: '役に立たなかった',
@@ -431,6 +501,8 @@ const jaJP = {
       title: 'アシスタントのサンドボックス',
       about:
         'アシスタントがコードの実行、ファイル処理、プラグイン作成に使います。ワークスペースに 1 つで、ファイルとインストールしたパッケージは保持され、メンバー同士でファイルが見えます。',
+      aboutEphemeral:
+        'クラウドのアシスタントサンドボックスは一時的です。約 5 分アイドルが続くと消去され、ファイルやインストールしたパッケージは残りません。残したい結果はアシスタントにファイルとして書き出させてください。',
       enabled: '有効',
       network: 'ネットワーク接続',
       usage: '使用容量',
@@ -443,6 +515,7 @@ const jaJP = {
         'ファイルの期限が切れたか、ダウンロードできません。アシスタントに再度書き出しを依頼してください。',
       states: {
         running: '実行中',
+        ephemeral: '利用可（一時）',
         awake: '準備完了',
         asleep: '休止中',
         empty: '未使用',
@@ -631,6 +704,15 @@ const jaJP = {
       '選択したモデルへのアクセスが拒否されました。権限を確認するか、モデルを切り替えて再試行してください。',
     modelQuotaExceeded:
       '選択したモデルの利用枠が不足しています。残高を追加するかモデルを切り替えて再試行してください。',
+    quotaTitle: 'クレジット不足',
+    quotaLangBotModels:
+      'LangBot Models のクレジットが不足し、このリクエストを完了できませんでした。チャージすると続行できます。自分で用意したモデルに切り替えることもできます。',
+    quotaLangBotModelsMember:
+      'LangBot Models のクレジットが不足し、このリクエストを完了できませんでした。クレジットはワークスペース所有者の LangBot アカウントに請求されます。所有者にチャージを依頼するか、別のモデルに切り替えてください。',
+    quotaOwnModel:
+      '選択したモデルのプロバイダーがクォータ不足を返しました。プロバイダー側で残高を確認するか、別のモデルに切り替えてください。',
+    quotaTopUp: 'チャージ',
+    quotaModelSettings: 'モデル設定',
     modelRequestFailed:
       '選択したモデルへのリクエストが失敗しました。モデルを確認するか切り替えて再試行してください。',
     error:
@@ -1637,7 +1719,7 @@ const jaJP = {
     },
     langbotModels: 'LangBot モデル',
     spaceTrialTooltip:
-      '無料トライアルクレジットが利用可能！LangBot アカウントでログインして、設定不要でクラウドモデルを使用できます。',
+      '無料トライアルクレジットを用意しました！LangBot アカウントでログインすると設定不要でクラウドモデルを使えます。クレジットは Web 検索にも使えます。',
     unlockModels: 'ログインして使用',
     editProvider: 'プロバイダーを編集',
     addProvider: 'プロバイダーを追加',
@@ -2686,6 +2768,8 @@ const jaJP = {
     layout: {
       platformTools: 'プラットフォームツール',
       hostTools: 'プラグイン・MCP ツール',
+      skillActivationHint:
+        '選択したスキルの手順を読み込むには、activate ツールを有効にしてください。',
       toolsSheetDescription: 'Agent を保存すると反映されます。',
     },
     apiToolsSelectAll: 'すべて選択',
@@ -2698,6 +2782,8 @@ const jaJP = {
       autoRefreshLabel: '自動更新',
       autoRefreshOff: '自動更新：オフ',
       autoRefreshEvery: '{{seconds}} 秒ごとに更新',
+      runnerDiagnostics:
+        '{{runner}} の機能と権限 · 選択したリソースのうち {{missing}} 件が利用不可',
       runStatus: '実行状態',
       toolCalls: 'ツール呼び出し',
       delivery: 'メッセージ送信',
@@ -2951,9 +3037,18 @@ const jaJP = {
     basicInfoDescription: '名前、アイコン、説明を設定します',
     runnerSettings: 'ランナー',
     advanced: '詳細',
+    instructionsTitle: '事前指示',
+    instructionsPreview: 'プレビュー',
+    instructionsPlaceholder:
+      'エージェントの役割、目標、出力形式を Markdown で記述できます。',
+    instructionsEmpty: 'プレビューする内容がありません。',
     eventsAndTools: 'イベントとツール',
     eventsAndToolsDescription: '起動イベントと利用できるツールを設定します。',
     bindableEvents: '紐付け可能なイベント範囲',
+    concurrencyTitle: '同時実行の上限',
+    concurrencyHint:
+      'このエージェントが同時に処理できるタスク数（1～64）を設定します。上限に達すると新しいタスクは順番待ちになります。0 は無制限です。',
+    concurrencyQueued: 'キューで待機中',
     bindableEventsDescription:
       'この Agent を選択できるボットイベントルートの範囲を制限します。通常は既定値のままで問題ありません。',
     configuredEvents: '追加済みのイベント',
@@ -4246,11 +4341,11 @@ const jaJP = {
     register: '登録',
     initWithSpace: 'LangBot アカウントで初期化',
     spaceRecommended:
-      'おすすめ：公式の安定したモデル API とクラウドサービスを利用',
+      'おすすめ：公式モデル API や Web 検索などのクラウドサービスを利用',
     spaceInfoTip1:
       'Space は統一されたアカウント認証サービスを提供し、機密情報をアップロードすることはありません。',
     spaceInfoTip2:
-      'LangBot アカウントでログインすると、LangBot Models などのクラウドサービスを利用でき、無料のモデル呼び出しクレジットで迅速に開始できます。',
+      'LangBot アカウントでログインすると、クレジットで LangBot Models と Web 検索を利用でき、すぐ始められる無料クレジットも付与されます。',
     spaceInfoTip3:
       'ログイン方法は他の機能に影響しません。いつでも他のソースからモデルを設定して使用できます。',
     registerLocal: 'ローカルアカウントを登録',
@@ -4341,7 +4436,7 @@ const jaJP = {
     spaceBound: '連携済み',
     spaceNotBound: '未連携',
     spaceBoundDescription:
-      'LangBot アカウントと連携済み、公式モデル API とクラウドサービスが利用可能',
+      'LangBot アカウント連携済み。公式モデル API、Web 検索などのクラウドサービスを利用できます',
     bindSpace: 'LangBot アカウントを連携',
     bindSpaceDescription: '連携して公式モデル API とクラウドサービスを利用',
     bindSpaceButton: '連携',
@@ -5196,6 +5291,7 @@ const jaJP = {
       ok: '成功',
       denied: '拒否',
       error: '失敗',
+      unknown: '結果不明',
     },
     actions: {
       content_publish: 'コンテンツを Space に共有',
@@ -5678,6 +5774,16 @@ const jaJP = {
     connecting: 'WeComサービスに接続中...',
     retry: '再試行',
     robotNameNote: 'ロボット名は自動取得できません。手動で入力してください。',
+  },
+  zalo: {
+    connect: 'Zalo の個人用ボットに接続',
+    connecting: 'Zalo に接続中…',
+    scanQRCode:
+      'Zalo でスキャンし、スマートフォンで承認してください。利用できるのは本人のみです。',
+    waitingForScan: 'スキャン待ち',
+    success: 'トークンを入力しました',
+    failed: 'Zalo に接続できませんでした',
+    retry: '再試行',
   },
   qqofficial: {
     createBinding: 'ワンクリックで QQ 公式ボットを QR バインド',

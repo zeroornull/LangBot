@@ -255,6 +255,30 @@ async def postgres_engine(postgres_url):
     await engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_oss_checkout_replaces_disconnected_driver_before_tenant_transaction(postgres_url):
+    from langbot.pkg.persistence.databases.postgresql import PostgreSQLDatabaseManager
+
+    app = _application_for_postgres_url(postgres_url, 'postgres-checkout')
+    manager = PostgreSQLDatabaseManager(app, url_override=sa.engine.make_url(postgres_url))
+    manager.persistence_mode = 'oss_compat'
+    await manager.initialize()
+    engine = manager.get_engine()
+    try:
+        async with engine.connect() as conn:
+            driver = (await conn.get_raw_connection()).driver_connection
+            assert not driver.is_in_transaction()
+            assert await conn.scalar(sa.text('SELECT 1')) == 1
+        await driver.close()
+        async with engine.connect() as conn:
+            replacement = (await conn.get_raw_connection()).driver_connection
+            assert replacement is not driver
+            assert not replacement.is_in_transaction()
+            assert await conn.scalar(sa.text('SELECT 1')) == 1
+    finally:
+        await engine.dispose()
+
+
 @pytest.fixture
 async def clean_tables(postgres_engine):
     """Drop all tables before and after each test for isolation."""
@@ -893,6 +917,48 @@ class TestPostgreSQLTenantRuntime:
                 visible_workspaces = await conn.scalar(text('SELECT COUNT(*) FROM workspaces'))
             assert workspace_uuid == tenant_setting
             assert visible_workspaces == 1
+
+            engine = manager.get_db_engine().sync_engine
+            writes = 0
+            scopes = []
+
+            @sa.event.listens_for(engine, 'before_cursor_execute')
+            def count_settings(conn, cursor, statement, parameters, context, executemany):
+                nonlocal writes
+                if 'set_config(' in statement:
+                    writes += 1
+
+            @sa.event.listens_for(engine, 'commit')
+            def capture_scope(conn):
+                # Inspect the transaction-local values even when the test role bypasses RLS.
+                query = text(
+                    "SELECT current_setting('langbot.workspace_uuid', true), "
+                    "NULLIF(current_setting('langbot.public_media_key', true), '')"
+                )
+                scopes.append(conn.execute(query).one())
+
+            async with manager.tenant_uow(workspace_uuid):
+                assert (await manager.execute_async(sa.select(Workspace.uuid))).scalar_one() == workspace_uuid
+            assert writes == 1
+
+            other = str(uuid.uuid4())
+            for scope in (
+                manager.tenant_uow(other),
+                manager.public_media_uow('published'),
+                manager.tenant_uow(workspace_uuid),
+            ):
+                async with scope:
+                    await manager.execute_async(sa.select(sa.literal(1)))
+            assert scopes == [(workspace_uuid, None), (other, None), ('', 'published'), (workspace_uuid, None)]
+
+            service = WorkspaceService(SimpleNamespace(persistence_mgr=manager), instance_uuid=instance_uuid)
+            before = writes
+            bindings = await asyncio.gather(*(service.get_execution_binding(workspace_uuid) for _ in range(20)))
+            assert all(binding.workspace_uuid == workspace_uuid for binding in bindings)
+            assert writes == before + 1
+            assert scopes[-1] == (workspace_uuid, None)
+            await service.get_execution_binding(workspace_uuid)
+            assert writes == before + 2
         finally:
             await _dispose_manager(manager)
 

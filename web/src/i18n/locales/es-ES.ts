@@ -58,6 +58,26 @@ const esES = {
     },
   },
   cloudPlans: {
+    dedicated: {
+      title: 'Entorno dedicado',
+      description:
+        '¿Necesitas un entorno propio? Suscríbete a un entorno dedicado en LangBot Space.',
+      isolated:
+        'Instancia de LangBot propia, con base de datos y almacenamiento aislados de otros espacios',
+      publicUrl: 'URL pública propia y procesamiento de mensajes 24/7',
+      business: 'Pensado para producción y funcionamiento a largo plazo',
+      cta: 'Ver planes dedicados',
+    },
+    sandboxHelp:
+      'Los Agentes y el asistente pueden ejecutar código y trabajar con archivos en un sandbox. Cada sandbox tiene 1 vCPU / 512 MiB y consume créditos por segundo de ejecución; el tiempo en pausa no se cobra. Con tu propio E2B no se consumen créditos de la plataforma.',
+    sandboxScopeCustom:
+      'Puedes definir el alcance del sandbox en cada app de chat, por ejemplo uno por conversación.',
+    sandboxScopeGlobal:
+      'Todos los Agentes y el asistente del espacio de trabajo comparten un sandbox.',
+    sandboxLabel: 'Sandbox en la nube',
+    sandboxNone: 'Sin sandbox en la nube de la plataforma',
+    sandbox: 'Sandbox en la nube · hasta {{count}} a la vez',
+    annualSave: '-17%',
     subscriptionUnavailable: 'Suscripción no disponible',
     subscriptionUnavailableHint:
       'Este plan no acepta nuevas suscripciones. Elige otro plan. Las suscripciones existentes y sus renovaciones automáticas no se ven afectadas.',
@@ -112,10 +132,10 @@ const esES = {
     retentionLabel: 'Retención del historial',
     retentionHelp:
       'El historial se elimina automáticamente al superar este periodo.',
-    credits: '{{count}} créditos de modelo al mes',
-    creditsLabel: 'Créditos mensuales',
+    credits: '{{count}} créditos al mes',
+    creditsLabel: 'Créditos',
     creditsHelp:
-      'Los créditos se conceden cada mes de suscripción, también en los planes anuales.',
+      'Se otorgan cada mes de suscripción, también en los planes anuales. Los créditos sirven para LangBot Models, la búsqueda web y el sandbox en la nube de la plataforma. Cuando se agoten, recarga en LangBot Space o usa tu propio proveedor de modelos.',
     platforms: 'Plataformas principales compatibles',
     excludedPlatforms: 'No compatibles: {{platforms}}',
     allPlatforms: 'Todas las plataformas disponibles',
@@ -129,6 +149,14 @@ const esES = {
     },
   },
   workspaceSandbox: {
+    boxDisabled: 'Box está desactivado',
+    enableHint:
+      'Para usar Box, pide al administrador de la instancia que establezca box.enabled en true en data/config.yaml y reinicie LangBot.',
+    noneDetected: 'No se detectaron entornos de ejecución',
+    runtimeHint:
+      'Box está activado. Comprueba que Box Runtime esté en ejecución y conectado a LangBot y vuelve a intentarlo.',
+    cloudHint:
+      'Inténtalo más tarde o contacta con el administrador de la plataforma.',
     available: 'Disponible',
     activeBadge: 'Activo',
     selectTitle: 'Seleccionar entorno de ejecución',
@@ -193,6 +221,22 @@ const esES = {
     current: 'Activo: {{backend}}',
     unsaved: 'Sin guardar',
     configureE2b: 'Configurar E2B',
+    e2bModes: {
+      platformCheckHint:
+        'Solo comprueba la conexión. No se crea ningún sandbox ni se descuentan créditos.',
+      title: 'Origen de credenciales E2B',
+      platformTitle: 'Sandbox oficial de LangBot',
+      platformDesc:
+        'CubeSandbox administrado con facturación por segundo con créditos.',
+      customTitle: 'E2B propio (BYO)',
+      customDesc:
+        'Usa tu propio endpoint y clave E2B; sin consumo de créditos.',
+      platformSummary:
+        'Especificación base: {{cpus}} vCPU / {{gib}} GiB · Tarifa: {{perSec}} créditos/s ({{perHour}} créditos/h)',
+      platformPolicy:
+        'Mínimo inicial: {{minSeconds}}s · Saldo mínimo: {{minBalance}} créditos',
+      billingRulesLink: 'Ver reglas de facturación del sandbox',
+    },
     apiUrl: 'URL de API',
     sandboxUrl: 'URL del sandbox',
     template: 'Plantilla',
@@ -417,6 +461,34 @@ const esES = {
     close: 'Cerrar',
   },
   assistant: {
+    approvalMode: {
+      label: 'Modo de aprobación',
+      current: 'Modo de aprobación: {{mode}}',
+      default: 'Predeterminado',
+      scopeHint:
+        'Se aplica a esta conversación. Las nuevas conversaciones empiezan con tu última elección.',
+      auto: 'Automático',
+      autoDescription:
+        'Ejecuta todos los pasos, incluidos los cambios, y solo se detiene cuando debes elegir un plan.',
+      pre_approval: 'Aprobación previa',
+      pre_approvalDescription:
+        'Pregunta antes de cada cambio. Las operaciones peligrosas requieren una confirmación adicional.',
+      checkpoint: 'Punto de control',
+      checkpointDescription:
+        'Primero apruebas un plan. Los cambios del plan se ejecutan solos; los pasos peligrosos o fuera del plan se detienen.',
+      unsupported: 'Este servidor aún no admite modos de aprobación.',
+      saveFailed: 'No se pudo cambiar el modo de aprobación.',
+      autoApproved: 'Ejecutado automáticamente',
+      autoApprovedHint: 'Se ejecutó sin preguntar por el modo de aprobación.',
+      confirmDangerous:
+        'Entiendo que esta operación es peligrosa y puede no ser reversible.',
+      planTitle: 'Aprobar este plan',
+      planHint:
+        'Los cambios de este plan se ejecutarán solos. Los pasos peligrosos o no planificados seguirán esperando tu confirmación.',
+      outsidePlanTitle: 'Confirmar pasos fuera del plan',
+      outsidePlanHint:
+        'Los cambios del plan aprobado ya se ejecutaron. Los pasos siguientes están fuera del plan o son peligrosos, así que necesitan tu confirmación.',
+    },
     feedback: {
       up: 'Útil',
       down: 'No útil',
@@ -430,6 +502,8 @@ const esES = {
       title: 'Entorno del asistente',
       about:
         'Aquí el asistente ejecuta código, trabaja con archivos y crea plugins. Hay uno por espacio de trabajo; los archivos y paquetes se conservan y los miembros ven los archivos de los demás.',
+      aboutEphemeral:
+        'En Cloud el sandbox del asistente es temporal: se borra tras unos 5 minutos de inactividad y no conserva archivos ni paquetes instalados. Pide al asistente que exporte lo que quieras conservar.',
       enabled: 'Activado',
       network: 'Acceso a la red',
       usage: 'Espacio usado',
@@ -442,6 +516,7 @@ const esES = {
         'El archivo ha caducado o no se puede descargar. Pide al asistente que lo exporte otra vez.',
       states: {
         running: 'En ejecución',
+        ephemeral: 'Listo (temporal)',
         awake: 'Listo',
         asleep: 'En reposo',
         empty: 'Sin usar',
@@ -630,6 +705,15 @@ const esES = {
       'Se ha denegado el acceso al modelo seleccionado. Comprueba los permisos o cambia de modelo e inténtalo de nuevo.',
     modelQuotaExceeded:
       'El modelo seleccionado no tiene cuota suficiente. Añade saldo o cambia de modelo e inténtalo de nuevo.',
+    quotaTitle: 'Créditos insuficientes',
+    quotaLangBotModels:
+      'Tus créditos de LangBot Models se agotaron antes de completar esta solicitud. Recarga para continuar o cambia a un modelo propio.',
+    quotaLangBotModelsMember:
+      'Los créditos de LangBot Models se agotaron antes de completar esta solicitud. Se cobran a la cuenta de LangBot del propietario del espacio de trabajo. Pide al propietario que recargue o cambia a otro modelo.',
+    quotaOwnModel:
+      'El proveedor del modelo seleccionado informó de cuota insuficiente. Comprueba el saldo con ese proveedor o cambia a otro modelo.',
+    quotaTopUp: 'Recargar',
+    quotaModelSettings: 'Ajustes de modelos',
     modelRequestFailed:
       'Falló la solicitud al modelo seleccionado. Revisa el servicio o cambia de modelo e inténtalo de nuevo.',
     error:
@@ -1661,7 +1745,7 @@ const esES = {
     },
     langbotModels: 'Modelos LangBot',
     spaceTrialTooltip:
-      '¡Créditos de prueba gratuitos disponibles! Inicia sesión con una cuenta de LangBot para acceder a modelos en la nube sin configuración.',
+      '¡Tus créditos de prueba gratis están listos! Inicia sesión con una cuenta de LangBot para usar modelos en la nube sin configurar nada. Los créditos también sirven para la búsqueda web.',
     unlockModels: 'Inicia sesión para usar',
     editProvider: 'Editar proveedor',
     addProvider: 'Añadir proveedor',
@@ -2712,6 +2796,8 @@ const esES = {
     layout: {
       platformTools: 'Herramientas de plataforma',
       hostTools: 'Herramientas de plugins y MCP',
+      skillActivationHint:
+        'Activa la herramienta activate para que el agente pueda leer las instrucciones de las habilidades seleccionadas.',
       toolsSheetDescription: 'Se aplica al guardar el Agent.',
     },
     apiToolsSelectAll: 'Seleccionar todo',
@@ -2724,6 +2810,8 @@ const esES = {
       autoRefreshLabel: 'Actualización automática',
       autoRefreshOff: 'Actualización: desactivada',
       autoRefreshEvery: 'Actualizar cada {{seconds}} s',
+      runnerDiagnostics:
+        'Capacidades y permisos de {{runner}} · {{missing}} recursos seleccionados no disponibles',
       runStatus: 'Estado de ejecución',
       toolCalls: 'Llamadas a herramientas',
       delivery: 'Envío de mensajes',
@@ -2983,10 +3071,19 @@ const esES = {
     basicInfoDescription: 'Establece el nombre, icono y descripción',
     runnerSettings: 'Runner',
     advanced: 'Avanzado',
+    instructionsTitle: 'Instrucciones del agente',
+    instructionsPreview: 'Vista previa',
+    instructionsPlaceholder:
+      'Describe la función, los objetivos y el formato de respuesta del agente. Puedes usar Markdown.',
+    instructionsEmpty: 'Aún no hay contenido para mostrar.',
     eventsAndTools: 'Eventos y herramientas',
     eventsAndToolsDescription:
       'Define los eventos de activación y las herramientas disponibles.',
     bindableEvents: 'Rango de eventos vinculables',
+    concurrencyTitle: 'Ejecuciones simultáneas',
+    concurrencyHint:
+      'Elige cuántas tareas puede procesar este agente a la vez (1–64). Al alcanzar el límite, las tareas nuevas esperan en la cola. Usa 0 para no establecer ningún límite.',
+    concurrencyQueued: 'Esperando en cola',
     bindableEventsDescription:
       'Limita qué rutas de eventos del bot pueden seleccionar este Agent. El valor predeterminado sirve para la mayoría de los casos.',
     configuredEvents: 'Eventos añadidos',
@@ -4299,11 +4396,11 @@ const esES = {
     register: 'Registrarse',
     initWithSpace: 'Inicializar con una cuenta de LangBot',
     spaceRecommended:
-      'Recomendado: Usa API de modelos oficiales estables y servicios en la nube',
+      'Recomendado: usa la API de modelos oficial, la búsqueda web y otros servicios en la nube',
     spaceInfoTip1:
       'Space proporciona servicios de autenticación unificada de cuentas sin subir ninguna de tu información sensible.',
     spaceInfoTip2:
-      'Iniciar sesión con una cuenta de LangBot te da acceso a los modelos de LangBot y otros servicios en la nube, incluyendo créditos gratuitos de llamadas a modelos para ayudarte a comenzar rápidamente.',
+      'Inicia sesión con una cuenta de LangBot para usar créditos en LangBot Models y la búsqueda web, con créditos gratis para empezar.',
     spaceInfoTip3:
       'Tu método de inicio de sesión no afecta otras funciones. Puedes configurar y usar modelos de otras fuentes en cualquier momento.',
     registerLocal: 'Registrar cuenta local',
@@ -4396,7 +4493,7 @@ const esES = {
     spaceBound: 'Vinculada',
     spaceNotBound: 'No vinculada',
     spaceBoundDescription:
-      'Cuenta de LangBot vinculada, API de modelos oficiales y servicios en la nube disponibles',
+      'Cuenta de LangBot vinculada. Puedes usar la API de modelos oficial, la búsqueda web y otros servicios en la nube',
     bindSpace: 'Vincular cuenta de LangBot',
     bindSpaceDescription:
       'Vincular para usar API de modelos oficiales y servicios en la nube',
@@ -5261,6 +5358,7 @@ const esES = {
       ok: 'Correcto',
       denied: 'Denegado',
       error: 'Fallido',
+      unknown: 'Resultado desconocido',
     },
     actions: {
       content_publish: 'Compartir contenido en Space',
@@ -5761,6 +5859,16 @@ const esES = {
     retry: 'Reintentar',
     robotNameNote:
       'El nombre del robot no puede obtenerse automáticamente. Introdúcelo manualmente.',
+  },
+  zalo: {
+    connect: 'Conectar bot privado de Zalo',
+    connecting: 'Conectando con Zalo…',
+    scanQRCode:
+      'Escanea con Zalo y confirma en tu teléfono. Solo tú podrás hablar con este bot.',
+    waitingForScan: 'Esperando el escaneo',
+    success: 'Token del bot rellenado',
+    failed: 'No se pudo conectar con Zalo',
+    retry: 'Reintentar',
   },
   qqofficial: {
     createBinding: 'Vinculación QR con un clic para el bot oficial de QQ',

@@ -116,6 +116,8 @@ class SandboxAdmissionController:
     @staticmethod
     def _require_managed_sandbox(snapshot: EntitlementSnapshot) -> None:
         snapshot.require_feature(_MANAGED_SANDBOX_FEATURE)
+        if 'sandbox.units.max' in snapshot.limits:
+            return
         sessions = snapshot.limit(_MANAGED_SANDBOX_SESSION_LIMIT)
         if sessions != 1:
             raise EntitlementUnavailableError('Workspace entitlement must grant exactly one managed sandbox session')
@@ -136,7 +138,8 @@ class SandboxAdmissionController:
         """Validate entitlement freshness and install/renew one Runtime grant.
 
         With workspace credentials (Cloud mode with ``required_backend == 'e2b'``
-        and workspace-provided E2B credentials), the workspace entitlement
+        and workspace-provided E2B credentials) or active platform pay-as-you-go
+        provisioning (``credential_source='platform'``), the workspace entitlement
         snapshot is still resolved and freshness-checked, but the paid
         ``managed_sandbox`` feature is not required.
         """
@@ -169,7 +172,7 @@ class SandboxAdmissionController:
                 raise
 
             e2b = self.policy.required_backend == 'e2b'
-            if not (e2b and credential_source == 'workspace'):
+            if not (e2b and credential_source in ('workspace', 'platform')):
                 try:
                     self._require_managed_sandbox(snapshot)
                 except EntitlementUnavailableError:
@@ -180,7 +183,7 @@ class SandboxAdmissionController:
                     )
                     raise
 
-            if e2b and credential_source not in ('workspace', 'deployment'):
+            if e2b and credential_source not in ('workspace', 'deployment', 'platform'):
                 raise BoxAdmissionError('Configure workspace E2B connection settings to enable sandbox')
 
             grant = SandboxAdmissionGrant(
@@ -189,7 +192,10 @@ class SandboxAdmissionController:
                 execution_generation=context.placement_generation,
                 entitlement_revision=snapshot.entitlement_revision,
                 expires_at=self._grant_expiry(snapshot),
-                max_sessions=1,
+                max_units=snapshot.limits.get('sandbox.units.max', 1),
+                custom_scope='sandbox.units.max' in snapshot.limits
+                and snapshot.limits.get('sandbox.scope.custom') == 1,
+                max_sessions=self.policy.max_sessions,
                 max_managed_processes=0,
             )
             result = await self.client.upsert_sandbox_admission_grant(grant)
@@ -199,7 +205,7 @@ class SandboxAdmissionController:
                 or result.get('workspace_uuid') != context.workspace_uuid
                 or result.get('execution_generation') != context.placement_generation
                 or result.get('entitlement_revision') != snapshot.entitlement_revision
-                or result.get('max_sessions') != 1
+                or result.get('max_sessions') != grant.max_sessions
                 or result.get('max_managed_processes') != 0
             ):
                 raise BoxRuntimeUnavailableError('Box Runtime returned an invalid sandbox admission receipt')
