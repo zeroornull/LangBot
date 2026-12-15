@@ -2,9 +2,11 @@ FROM --platform=$BUILDPLATFORM node:22-alpine AS node
 
 WORKDIR /app
 
-COPY web ./web
+COPY web/package.json web/package-lock.json ./web/
+RUN cd web && npm ci
 
-RUN cd web && npm install && npx vite build
+COPY web ./web
+RUN cd web && npx vite build
 
 # Build nsjail from source so the image ships a self-contained sandbox backend
 # that needs no host Docker socket. Pinned to a release tag for reproducibility.
@@ -99,9 +101,9 @@ ARG UV_SKIP_ONNX="--no-install-package onnxruntime --no-install-package sympy --
 ARG UV_SKIP_K8S="--no-install-package kubernetes --no-install-package requests-oauthlib \
     --no-install-package oauthlib --no-install-package durationpy"
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc libc6-dev \
-    && python -m pip install --no-cache-dir uv \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
