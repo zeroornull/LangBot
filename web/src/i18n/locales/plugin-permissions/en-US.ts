@@ -20,6 +20,7 @@ export default {
   revoke: 'Revoke',
   dangerous: 'Dangerous',
   sendsMessages: 'Sends bot messages',
+  sameAs: 'Same as workspace operations {{operations}}',
   requires: 'Requires {{permissions}}',
   review: 'Review',
   reviewLabel: 'Review permissions',
@@ -58,6 +59,11 @@ export default {
     bot_read: {
       label: 'Read bots',
       description: 'List bots and read bot details',
+    },
+    agent_context_query: {
+      label: 'Read the current retrieval query',
+      description:
+        'Read the question or task summary, verified chat identity and IDs of the plugin’s authorized knowledge bases for this turn.',
     },
     agent_context: {
       label: 'Agent context',
@@ -112,6 +118,16 @@ export default {
     sandbox: {
       label: 'Sandbox',
       description: 'Acquire and run code in a Box sandbox',
+    },
+    schedule_plugin_tools: {
+      label: 'Plugin tools for scheduled tasks',
+      description:
+        'Let scheduled Agents use explicitly selected tools from the specified plugins. Each tool runs with the permissions granted to its plugin.',
+    },
+    schedule_sandbox: {
+      label: 'Sandbox tools for scheduled tasks',
+      description:
+        'Let the plugin schedule Agents to run commands or work with files using approved tools in an isolated sandbox. This grants no direct sandbox access to the plugin.',
     },
     plugin_read: {
       label: 'Read plugins',

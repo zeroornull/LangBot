@@ -2,21 +2,48 @@
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 from collections.abc import Callable
 from typing import Any
 
-from ..api.application.plugin_permissions import effective_grants, load_installation
+from ..api.application.plugin_permissions import load_schedule_installation
 from .runner.config_resolver import RunnerConfigResolver
 from .runner.host_models import AgentBinding, AgentEventEnvelope, BindingScope, ResourcePolicy
 from .schedule_event import build_schedule_event, is_skip
 from ..schedule.schemas import AgentActionSpec
-from ..schedule.spi import ErrorBucket, ScheduledExecutionContext, ScheduledExecutionResult
+from ..schedule.spi import (
+    ErrorBucket,
+    MemberSandboxResolver,
+    SchedulePlugin,
+    ScheduledExecutionContext,
+    ScheduledExecutionResult,
+)
 from ..platform.schedule_delivery import ScheduleDeliveryError, ScheduleDeliveryService
 
 
 def _value(value: Any, key: str, default: Any = None) -> Any:
     return value.get(key, default) if isinstance(value, dict) else getattr(value, key, default)
+
+
+async def resolve_schedule_plugin(ap, context: ScheduledExecutionContext, scope: str | None) -> SchedulePlugin:
+    """Return the callback owner and optional host-only Box identity from one grant snapshot."""
+    creator = context.agent_creator or ''
+    installation = creator.removeprefix('schedule:plugin:')
+    if not installation or creator == installation or not context.workspace_uuid:
+        raise PermissionError('A plugin schedule requires a trusted installation')
+    setting, grants = await load_schedule_installation(ap, context.workspace_uuid, installation)
+    if not setting.enabled or setting.tombstoned_at or 'schedule.create' not in grants['workspace_operations']:
+        raise PermissionError('Schedule permission unavailable')
+    owner = f'{setting.plugin_author}/{setting.plugin_name}'
+    if scope is None:
+        return SchedulePlugin(owner)
+    if 'schedule.sandbox' not in grants['capabilities']:
+        raise PermissionError('Scheduled sandbox permission unavailable')
+    # The label is local to one installation. Never accept a Box ID from the caller.
+    identity = f'{context.workspace_uuid}\0{installation}\0{scope}'
+    tools = grants.get('delegated_tools', {}) if 'schedule.plugin_tools' in grants['capabilities'] else {}
+    return SchedulePlugin(owner, 'scheduled-' + hashlib.sha256(identity.encode()).hexdigest(), tools, installation)
 
 
 class AgentScheduledExecutor:
@@ -29,6 +56,7 @@ class AgentScheduledExecutor:
         runner: Any | None = None,
         delivery_service: ScheduleDeliveryService | None = None,
         conversation_executor: Any | None = None,
+        member_sandbox: MemberSandboxResolver | None = None,
     ):
         self.ap = ap
         self.agent_service = agent_service or getattr(ap, 'agent_service', None)
@@ -37,6 +65,7 @@ class AgentScheduledExecutor:
         self.delivery = delivery_service or ScheduleDeliveryService(ap)
         # Runs whose answer goes to a bot conversation use the conversation path.
         self.conversation_executor = conversation_executor
+        self.member_sandbox = member_sandbox
 
     async def _agent(self, workspace_uuid: str, agent_uuid: str) -> Any:
         service = self.agent_service
@@ -81,33 +110,52 @@ class AgentScheduledExecutor:
             processor_type='agent',
         )
 
-    async def _pin_plugin_tools(self, context: ScheduledExecutionContext, binding: AgentBinding) -> None:
-        # An internal task may request callbacks owned by its own installation,
-        # never unrelated tools selected for ordinary conversations.
+    async def _pin_plugin_tools(
+        self, context: ScheduledExecutionContext, binding: AgentBinding, *, scope: str | None = None
+    ) -> SchedulePlugin | None:
+        from ..provider.tools.loaders.native import SANDBOX_TOOL_NAMES
+
         policy = binding.resource_policy
         requested = set(policy.allowed_tool_names or ())
         policy.allowed_tool_names = None
-        creator = context.agent_creator or ''
-        if not requested or not creator.startswith('schedule:plugin:'):
-            return
-        installation = creator.removeprefix('schedule:plugin:')
-        setting = await load_installation(self.ap, context.workspace_uuid, installation)
-        if (
-            not setting.enabled
-            or setting.tombstoned_at
-            or 'schedule.create' not in effective_grants(self.ap, setting)['workspace_operations']
-        ):
-            return
-        owner = f'{setting.plugin_author}/{setting.plugin_name}'
+        if not requested and scope is None:
+            return None
+        try:
+            creator = await resolve_schedule_plugin(self.ap, context, scope)
+        except PermissionError:
+            if scope is not None:
+                raise
+            # Unmarked legacy tasks can still run without delegated tools.
+            return None
+        if not requested:
+            return creator
         execution = await self.delivery._execution_context(context.workspace_uuid, '')
         catalog = await self.ap.tool_mgr.get_resolved_tool_catalog(execution)
-        sources = {
-            item['name']: {'source': 'plugin', 'source_id': owner}
-            for item in catalog
-            if item.get('source') == 'plugin' and item.get('source_id') == owner and item.get('name') in requested
-        }
+        pinned = context.action_spec.get('requested_tool_sources') or {}
+        sources = {}
+        for item in catalog:
+            name = item.get('name')
+            if name not in requested:
+                continue
+            if name in pinned:
+                # A queued request cannot switch owners or fall back to a creator callback.
+                if (
+                    name not in SANDBOX_TOOL_NAMES
+                    and creator.sandbox_scope
+                    and creator.delegated_tools.get(name) == pinned[name]
+                    and item.get('source') == 'plugin'
+                    and item.get('source_id') == pinned[name]
+                ):
+                    sources[name] = {'source': 'plugin', 'source_id': pinned[name]}
+            elif creator.sandbox_scope and name in SANDBOX_TOOL_NAMES:
+                # A plugin callback with the same name cannot substitute for a native tool.
+                if item.get('source') == 'builtin' and not item.get('source_id'):
+                    sources[name] = {'source': 'builtin', 'source_id': None}
+            elif item.get('source') == 'plugin' and item.get('source_id') == creator.owner:
+                sources[name] = {'source': 'plugin', 'source_id': creator.owner}
         policy.allowed_tool_names = list(sources) or None
         policy.allowed_tool_sources = sources or None
+        return creator
 
     @staticmethod
     def _event(context: ScheduledExecutionContext, spec: AgentActionSpec) -> AgentEventEnvelope:
@@ -137,6 +185,8 @@ class AgentScheduledExecutor:
         binding: AgentBinding,
         context: ScheduledExecutionContext,
         on_run_created: Callable[[str], None],
+        sandbox_scope: str | None = None,
+        creator: SchedulePlugin | None = None,
     ) -> Any:
         callable_runner = self.runner
         if callable_runner is not None:
@@ -156,6 +206,8 @@ class AgentScheduledExecutor:
                     # Transport this out of band. No event payload or prompt can
                     # opt a Runner into the native member-schedule tool path.
                     '_isolated_schedule': context,
+                    '_sandbox_scope': sandbox_scope,
+                    '_schedule_plugin': creator,
                 },
             )
         if inspect.isawaitable(result):
@@ -271,9 +323,21 @@ class AgentScheduledExecutor:
                 return ScheduledExecutionResult.failure(ErrorBucket.PERMANENT_INVALID, reason='agent_not_found')
             member = context.is_member_agent_task
             binding = self._binding(agent, spec.agent_uuid, spec.requested_tools, member=member)
-            if not member:
-                await self._pin_plugin_tools(context, binding)
-            result = await self._invoke(self._event(context, spec), binding, context, remember_run)
+            creator = None
+            sandbox_scope = None
+            try:
+                if spec.sandbox_group:
+                    if not member or self.member_sandbox is None:
+                        raise PermissionError('Member sandbox unavailable')
+                    sandbox_scope = await self.member_sandbox(context, spec.sandbox_group)
+                elif not member or spec.sandbox_scope is not None:
+                    creator = await self._pin_plugin_tools(context, binding, scope=spec.sandbox_scope)
+                    sandbox_scope = creator.sandbox_scope if creator else None
+            except PermissionError:
+                return ScheduledExecutionResult.failure(ErrorBucket.PERMISSION_DENIED, reason='sandbox_scope_denied')
+            result = await self._invoke(
+                self._event(context, spec), binding, context, remember_run, sandbox_scope, creator
+            )
             text = self._text(result).strip()
             if run_id is None:
                 run_id = _value(result, 'agent_run_id') or _value(result, 'run_id') or _value(result, 'id')

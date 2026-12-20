@@ -172,6 +172,11 @@ const ptBR = {
       docker: 'Isolamento local em contêiner',
       e2b: 'Sandbox remoto na nuvem',
       nsjail: 'Isolamento leve no kernel',
+      opensandbox: 'Sandbox remoto em contêiner',
+      platform:
+        'Hospedado pelo LangBot; cobrado por segundo dos créditos do workspace',
+      e2bWorkspace:
+        'Use sua própria conta E2B; não consome créditos da plataforma',
     },
     limitGroups: {
       perSandbox: 'Recursos por sandbox',
@@ -209,12 +214,6 @@ const ptBR = {
       'Valores em branco herdam os padrões da implantação. As alterações se aplicam apenas a novas tarefas.',
     inherit: 'Herdar padrão',
     limitMax: 'Máximo: {{value}}',
-    limitUnsupported:
-      'Não suportado por este backend ou pela política de implantação',
-    e2bLimitUnsupported:
-      'Controlado pelo template/serviço do E2B; esta configuração não é suportada',
-    nsjailCgroupUnsupported:
-      'Os limites de cgroup do nsjail não estão ativados neste host; são ativados automaticamente quando o host suporta cgroup v2 (ou configura box.nsjail.cgroup_v1_parent)',
     invalidLimits: 'Digite valores dentro dos limites exibidos',
 
     confirm: 'Confirmar e salvar',
@@ -222,18 +221,13 @@ const ptBR = {
     current: 'Ativo no momento: {{backend}}',
     unsaved: 'Não salvo',
     configureE2b: 'Configurar E2B',
+    configureE2bWorkspace: 'Sua conta E2B',
+    billingTitle: 'Cobrança',
     e2bModes: {
-      platformCheckHint:
-        'Verifica apenas a conectividade. Nenhum sandbox é criado e nenhum crédito é cobrado.',
-      title: 'Origem das credenciais do E2B',
-      platformTitle: 'Sandbox oficial do LangBot',
-      platformDesc:
-        'CubeSandbox gerenciado, cobrado por segundo a partir dos créditos do espaço de trabalho.',
-      customTitle: 'E2B personalizado (BYO)',
-      customDesc:
-        'Use seu próprio endpoint e chave do E2B / CubeSandbox; nenhum crédito é cobrado.',
       platformSummary:
         'Especificação padrão: {{cpus}} vCPU / {{gib}} GiB · Tarifa: {{perSec}} créditos/s ({{perHour}} créditos/h)',
+      openSandboxPolicy:
+        'Mínimo de {{minSeconds}} s por sandbox no total. Pausas são gratuitas e ao retomar só se cobra a diferença. Saldo mínimo de {{minBalance}} créditos.',
       platformPolicy:
         'Cobrança mínima: {{minSeconds}}s na janela inicial · Saldo mínimo: {{minBalance}} créditos',
       billingRulesLink: 'Ver regras de cobrança do sandbox',
@@ -313,6 +307,13 @@ const ptBR = {
         'Os limites de recursos de cgroup do nsjail não estão prontos',
       isolation_unavailable:
         'Falha no isolamento de namespace, montagem ou rede do nsjail',
+      opensandbox_sdk_missing: 'Instale o SDK do OpenSandbox no Box Runtime',
+      opensandbox_authentication_failed:
+        'Falha na autenticação do OpenSandbox. Verifique a chave do serviço.',
+      opensandbox_profile:
+        'O OpenSandbox requer gravação no sistema raiz. Confira box.opensandbox.allow_writable_rootfs.',
+      opensandbox_offline:
+        'O Box não confirmou o bloqueio de saída do OpenSandbox.',
       sdk_missing: 'O SDK do E2B não está instalado',
       missing_credentials: 'A chave de API do E2B está ausente',
       connection_failed:
@@ -332,6 +333,11 @@ const ptBR = {
     saveFailed: 'Falha ao salvar o idioma',
   },
   workspaceSettings: {
+    services: {
+      title: 'Serviços',
+      description:
+        'Serviços externos que este espaço de trabalho usa, como a busca na web',
+    },
     preferences: 'Preferências',
     seats: '{{used}} / {{max}} vagas',
     memberCount: '{{count}} membros',
@@ -342,7 +348,8 @@ const ptBR = {
     },
     members: {
       title: 'Membros',
-      description: 'Convide pessoas e escolha o que cada uma pode fazer',
+      description:
+        'Serviços externos que este espaço de trabalho usa, como a busca na web e a renderização de mensagens',
     },
     sandbox: {
       title: 'Ambiente de execução',
@@ -424,6 +431,81 @@ const ptBR = {
     exportFailed: 'Falha na exportação',
     keepHelp: 'Conversas e registros mais antigos são excluídos a cada hora.',
     exportLabel: 'Exportar registros',
+  },
+  renderTemplate: {
+    label: 'Modelo',
+    builtIn: 'Embutido',
+    custom: 'Personalizado',
+    reset: 'Restaurar o modelo embutido',
+    help: 'Variáveis: {{variables}}. As páginas não executam JavaScript nem carregam recursos externos; modelos de altura fixa não são divididos em páginas.',
+  },
+  workspaceServices: {
+    loadFailed: 'Não foi possível carregar as configurações de serviços',
+    saved: 'Salvo',
+    saveFailed: 'Não foi possível salvar',
+    saveBeforeTest: 'Salve antes de testar',
+    testButton: 'Testar',
+    search: {
+      title: 'Busca na web',
+      description:
+        'O serviço que o assistente, os Agents e os fluxos de trabalho usam para buscar na web',
+      provider: 'Serviço de busca',
+      space: 'LangBot Space',
+      deepseek: 'DeepSeek',
+      spaceHelp: 'Requer uma conta LangBot; cada busca consome créditos',
+      deepseekHelp:
+        'Usa a chave de API da DeepSeek do próprio espaço de trabalho; não consome créditos da LangBot',
+      apiKey: 'Chave de API',
+      apiKeyHelp: 'Sua chave de API da plataforma DeepSeek',
+      apiKeySaved: 'Há uma chave salva; digitar uma nova a substitui',
+      apiKeyKeep: 'Deixe em branco para mantê-la',
+      test: 'Testar conexão',
+      testHelp: 'Faz uma busca real com as configurações salvas',
+      testSpaceHelp:
+        'Faz uma busca real com as configurações salvas e consome os créditos de uma busca',
+      testPassed: 'O serviço de busca está funcionando',
+      testFailed: 'O teste falhou',
+    },
+    render: {
+      title: 'Renderização de mensagens',
+      description:
+        'O serviço que a conversão de mensagens do bot, os fluxos de trabalho e os plugins usam para transformar texto ou HTML em imagens',
+      provider: 'Serviço de renderização',
+      auto: 'Automático',
+      space: 'LangBot Space',
+      custom: 'Auto-hospedado',
+      off: 'Desativado',
+      autoHelp:
+        'Usa o renderizador da instância, se houver; senão, o Space quando uma conta LangBot estiver conectada',
+      spaceHelp:
+        'Renderiza pelo gateway LangBot Models; cada imagem consome 0,01 crédito e exige uma conta LangBot',
+      customHelp:
+        'Usa o seu próprio langbot-renderer, como o iniciado por docker compose --profile all',
+      offHelp:
+        'Sem serviço de renderização: texto para imagem usa o desenho embutido e a renderização HTML fica indisponível',
+      url: 'URL do serviço',
+      urlHelp: 'URL base do renderizador, sem /v1/render',
+      token: 'Token de acesso',
+      tokenHelp: 'Obrigatório se o renderizador definir RENDERER_TOKEN',
+      tokenSaved:
+        'Há um token salvo; mudar a URL ou digitar um novo o substitui',
+      tokenOptional: 'Opcional',
+      test: 'Testar conexão',
+      testSpaceHelp:
+        'Renderiza uma imagem pequena pelo Space e consome 0,01 crédito',
+      testCustomHelp: 'Chama /healthz do serviço salvo',
+      testOffHelp: 'Não há serviço para testar enquanto estiver desativado',
+      testPassed: 'O serviço de renderização está funcionando',
+      testFailed: 'O teste falhou',
+      errors: {
+        needsAccount:
+          'Entre com uma conta LangBot em Conta para renderizar com o Space',
+        noCredits: 'A conta LangBot não tem créditos suficientes',
+        unavailable:
+          'O serviço de renderização está indisponível; verifique a URL ou tente mais tarde',
+        unauthorized: 'O serviço de renderização rejeitou o token de acesso',
+      },
+    },
   },
   workspaceTimezone: {
     label: 'Fuso horário do espaço de trabalho',
@@ -512,9 +594,19 @@ const ptBR = {
       about:
         'Onde o assistente executa código, trabalha com arquivos e cria plugins. O espaço de trabalho tem um; seus arquivos e pacotes instalados são mantidos, e os membros veem os arquivos uns dos outros.',
       aboutEphemeral:
-        'No Cloud o sandbox do assistente é temporário: ele é limpo após cerca de 5 minutos ocioso, e arquivos e pacotes instalados não são mantidos. Peça ao assistente para exportar o que quiser guardar.',
+        'No Cloud o sandbox do assistente é temporário: ele é limpo após cerca de {{minutes}} minutos ocioso, e arquivos e pacotes instalados não são mantidos. Peça ao assistente para exportar o que quiser guardar.',
+      aboutPersistent:
+        'No Cloud, os arquivos em /workspace são mantidos por {{duration}} após o último uso e depois apagados automaticamente. Cada sandbox comporta até 4 GB. Pacotes instalados fora de /workspace são redefinidos a cada vez.',
+      workspaceDisk:
+        'Espaço de arquivos do workspace: {{used}} / {{limit}} reservado',
+      durationMinutes: '{{count}} min',
+      durationHours: '{{count}} h',
       enabled: 'Ativado',
       network: 'Acesso à rede',
+      networkUnavailable:
+        'O acesso à rede ainda não está disponível para este sandbox. Ele continua offline.',
+      networkIsolated:
+        'Com o acesso à rede ativado, o assistente usa um sandbox próprio. Ele acessa a internet pública, mas não redes privadas, e não compartilha arquivos com os Agents.',
       usage: 'Espaço usado',
       check: 'Verificar novamente',
       reset: 'Esvaziar o sandbox',
@@ -1114,6 +1206,9 @@ const ptBR = {
       'O que ele deve fazer nesse horário. É passado como instrução, não como mensagem de usuário.',
     instructionPlaceholder:
       'ex.: Cumprimente todos e liste as reuniões de hoje.',
+    sandboxGroup: 'Grupo de sandbox compartilhado (opcional)',
+    sandboxGroupHint:
+      'Use o mesmo grupo nos seus agendamentos deste espaço para compartilhar arquivos temporários e processos. Deixe em branco para usar a configuração padrão.',
     backgroundHint:
       'Nada é publicado em um chat; o resultado fica guardado em Execuções.',
     allowSkip: 'Permitir que fique em silêncio',
@@ -1204,6 +1299,8 @@ const ptBR = {
     errors: {
       name: 'Dê um nome à tarefa agendada.',
       weekdays: 'Escolha pelo menos um dia.',
+      sandboxGroup:
+        'Use de 1 a 128 caracteres no grupo, incluindo letras A–Z, a–z, números ou . _ : -',
       runAt: 'Escolha um horário no futuro.',
       cron: 'Digite uma expressão cron.',
       interval: 'Repita no máximo uma vez por minuto.',
@@ -1291,6 +1388,8 @@ const ptBR = {
         'A tarefa agendada foi pausada ou arquivada antes da nova tentativa.',
       invalid_action_spec:
         'As configurações da tarefa agendada estão incompletas.',
+      sandbox_scope_denied:
+        'Este agendamento não tem acesso ao sandbox compartilhado.',
       workflow_delivery_failed: 'O fluxo de trabalho não conseguiu responder.',
     },
     confirm: {
@@ -1354,6 +1453,7 @@ const ptBR = {
     },
   },
   common: {
+    advancedSettings: 'Configurações avançadas',
     refresh: 'Atualizar',
     clickToCopy: 'Clique para copiar',
     finish: 'Concluir',
@@ -2021,18 +2121,29 @@ const ptBR = {
           wait: 'Aguardar',
         },
         long: {
-          title: 'Texto longo',
-          none: 'Inalterado',
+          title: 'Conversão de mensagens',
+          none: 'Sem alteração',
           summary: 'Acima de {{threshold}} caracteres: {{strategy}}',
+          summaryAll: 'Todas as respostas de texto: {{strategy}}',
           when: 'Acima de',
-          chars: 'caracteres:',
+          chars: 'caracteres',
+          zeroMeansAll: '0 converte todas as respostas de texto',
           strategy: {
-            none: 'Inalterado',
-            forward: 'Encaminhamento mesclado',
+            none: 'Sem alteração',
             image: 'Imagem',
+            html: 'Modelo HTML',
+            forward: 'Encaminhamento combinado',
           },
-          font: 'Caminho da fonte da imagem',
-          fontPlaceholder: 'Deixe vazio para usar a fonte padrão',
+          hint: {
+            image:
+              'Transforma o Markdown da resposta em um cartão de imagem com o serviço de renderização das configurações do espaço de trabalho',
+            html: 'Transforma a resposta em imagem com um modelo HTML que você pode substituir',
+            forward:
+              'Envia uma mensagem de encaminhamento combinado; algumas plataformas não suportam',
+          },
+          font: 'Caminho da fonte reserva',
+          fontPlaceholder:
+            'Usada no desenho embutido quando o serviço de renderização está indisponível; vazio para a fonte padrão',
         },
         errors: {
           title: 'Quando algo falha',
@@ -2290,6 +2401,7 @@ const ptBR = {
     botName: 'Nome do bot',
     botDescription: 'Descrição do bot',
     botNameRequired: 'O nome do bot não pode ficar vazio',
+    botTextTooLong: 'Use no máximo 255 caracteres',
     botDescriptionRequired: 'A descrição do bot não pode ficar vazia',
     adapterRequired: 'O adaptador não pode ficar vazio',
     connectionMode: 'Método de conexão',
@@ -3103,6 +3215,11 @@ const ptBR = {
     concurrencyHint:
       'Escolha quantas tarefas este Agente pode processar ao mesmo tempo (1–64). Novas tarefas aguardam em uma fila quando o limite é atingido. Use 0 para não ter limite.',
     concurrencyQueued: 'Aguardando na fila',
+    knowledgeEdits: 'Acesso a documentos',
+    knowledgeReadOnly: 'Somente leitura',
+    knowledgeEditable: 'Pode editar',
+    knowledgeEditsHint:
+      'Novas bases vinculadas usam “Pode editar” por padrão. Qualquer pessoa que enviar mensagens ao agente pode provocar alterações que são publicadas imediatamente, sem aprovação. Se o chat não for confiável, escolha “Somente leitura” antes de salvar.',
     bindableEventsDescription:
       'Adicione um evento para fornecer automaticamente suas ferramentas ao Agente.',
     configuredEvents: 'Eventos adicionados',
@@ -3140,6 +3257,11 @@ const ptBR = {
     mcpTools: 'MCP',
     pluginTools: 'Plugins',
     skillTools: 'Skills',
+    followHostTools: 'Ativar novas ferramentas automaticamente',
+    followHostToolsHint:
+      'Desmarque as ferramentas nativas, de MCP, plugins ou habilidades que quiser excluir. Ao desativar, a seleção manual começa vazia. Tarefas agendadas e o Agent Team exigem seleção explícita.',
+    manualHostToolsHint:
+      'Só as ferramentas selecionadas manualmente ficam disponíveis. Desmarque todas para desativá-las. Para tarefas agendadas e o Agent Team, selecione e salve as ferramentas neste agente.',
     langbotBuiltIn: 'LangBot',
     apiToolDetails: 'Detalhes',
     apiToolHideDetails: 'Ocultar',
@@ -4255,6 +4377,7 @@ const ptBR = {
       'Configure bases de conhecimento para melhorar as respostas do LLM',
     metadata: 'Metadados',
     documents: 'Documentos',
+    resizeDirectory: 'Ajustar a largura da lista de documentos',
     kbNameRequired: 'O nome da base de conhecimento não pode ficar vazio',
     kbDescriptionRequired:
       'A descrição da base de conhecimento não pode ficar vazia',
@@ -4278,16 +4401,99 @@ const ptBR = {
       'O modelo de Embedding não pode ser alterado depois que a base de conhecimento é criada',
     updateKnowledgeBaseSuccess: 'Base de conhecimento atualizada com sucesso',
     updateKnowledgeBaseFailed: 'Falha ao atualizar a base de conhecimento: ',
+    editor: {
+      insertImage: 'Inserir imagem',
+      imageTotalLimit:
+        'Cada versão pode conter até 32 imagens totalizando no máximo 40 MiB.',
+      justEdited: 'Editado agora',
+      discard: 'Descartar alterações',
+      leaveWarning:
+        'Sair desta base de conhecimento descartará todas as alterações não salvas nos documentos.',
+      untitled: 'Sem título',
+      draft: 'Rascunho',
+      emptyHint: 'Use + para criar ou enviar um documento',
+      actions: 'Opções do documento',
+      title: 'Título do documento',
+      updated: 'Editado {{time}}',
+      currentVersion: 'Versão atual',
+      source: 'Código Markdown',
+      placeholder: 'Comece a escrever ou digite / para comandos…',
+      format: 'Formatação de texto',
+      commands: 'Inserir bloco',
+      paragraph: 'Parágrafo',
+      heading1: 'Título 1',
+      heading2: 'Título 2',
+      orderedList: 'Lista numerada',
+      quote: 'Citação',
+      codeBlock: 'Bloco de código',
+      inlineCode: 'Código em linha',
+      strike: 'Tachado',
+      link: 'Link',
+      linkUrl: 'URL do link',
+      removeLink: 'Remover link',
+      add: 'Adicionar documento',
+      create: 'Novo documento',
+      body: 'Conteúdo do documento',
+      richText: 'Texto formatado',
+      sourceRequired:
+        'Edite este conteúdo em Markdown para preservar a formatação.',
+      heading: 'Título',
+      bold: 'Negrito',
+      italic: 'Itálico',
+      list: 'Lista com marcadores',
+      history: 'Histórico de versões',
+      version: 'Versão {{version}}',
+      restore: 'Restaurar esta versão',
+      historyChanged:
+        'O documento foi alterado. Selecione uma versão novamente.',
+      conflict:
+        'Uma versão mais recente foi salva. Seu rascunho ainda está aqui. Copie suas alterações antes de cancelar e reabrir a versão mais recente.',
+      unavailable:
+        'O texto completo do documento não está disponível para edição.',
+      pdfHint:
+        'O agente usa texto e imagens extraídos. O PDF original não é enviado ao modelo.',
+      parsedText: 'Texto extraído',
+      original: 'Arquivo original',
+    },
     documentsTab: {
+      image: 'Imagem',
+      imageLimit:
+        'Cada imagem deve ter no máximo 10 MiB e 25 megapixels, sem nenhum lado acima de 32.768 pixels.',
+      invalidImage:
+        'Escolha uma imagem PNG, JPEG, WebP ou GIF válida e de quadro único.',
+      imageUnavailable: 'Imagem indisponível',
+      loadImage: 'Carregar imagem externa',
+      openExternalImage: 'Abrir imagem externa',
+      enlargeImage: 'Ampliar {{name}}',
+      fullImage: 'Mostrar tamanho real',
+      fitImage: 'Ajustar à tela',
+      interrupted: 'Interrompido',
+      cleanupHint:
+        'O processamento foi interrompido. Remova esta entrada antes de enviar o arquivo original novamente.',
+      cleanup: 'Remover entrada interrompida',
+      contactAdmin:
+        'O processamento foi interrompido. Peça a um administrador para verificar o status do documento.',
+      confirmCleanup:
+        'Isso remove o documento e suas entradas de índice. Você precisará enviar o arquivo original novamente.',
+      parseFailed:
+        'Não foi possível processar o documento. Verifique se ele abre corretamente e envie-o novamente.',
+      invalidPdf: 'Cabeçalho PDF ausente. Escolha um arquivo PDF válido.',
+      fileActions: 'Ações para {{name}}',
+      rename: 'Renomear',
       name: 'Nome',
       status: 'Status',
       noResults: 'Nenhum documento',
-      dragAndDrop: 'Arraste e solte arquivos aqui ou clique para enviar',
+      dragAndDrop: 'Solte um arquivo aqui ou clique para escolher',
       uploading: 'Enviando...',
-      supportedFormats:
-        'Suporta PDF, Word, TXT, Markdown, HTML, ZIP e outros formatos de documento',
-      uploadSuccess: 'Arquivo enviado com sucesso!',
-      uploadError: 'Falha ao enviar o arquivo: ',
+      supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Até 10 MB',
+      uploadSuccess: '{{name}} enviado',
+      uploadError: 'Falha no envio. Tente novamente.',
+      checkingFile: 'Verificando formato do arquivo…',
+      singleFileOnly:
+        'Envie um arquivo por vez ou use um ZIP para vários arquivos.',
+      emptyFile: 'Este arquivo está vazio. Escolha um arquivo com conteúdo.',
+      convertDoc:
+        'Salve o arquivo DOC como DOCX antes de enviar ou instale um parser que suporte DOC.',
       uploadingFile: 'Enviando arquivo...',
       fileSizeExceeded:
         'O arquivo excede o limite de 10MB. Divida-o em arquivos menores.',
@@ -4348,10 +4554,63 @@ const ptBR = {
     basicInfo: 'Informações básicas',
     basicInfoDescription:
       'Defina o nome, o ícone e a descrição da base de conhecimento',
+    page: {
+      settings: 'Configuração',
+      chooseEngine: 'Escolha um mecanismo de conhecimento',
+      retrieveDescription:
+        'Faça uma consulta para ver quais trechos esta base de conhecimento retorna com as configurações atuais.',
+      retrieveAfterSetup:
+        'O teste de recuperação fica disponível depois que as configurações do mecanismo forem salvas.',
+      setupRequired: 'Configuração pendente',
+      setupRequiredHint:
+        'Conclua as configurações do mecanismo de conhecimento abaixo e salve para começar a adicionar conteúdo a esta base de conhecimento.',
+      engineHint:
+        'O mecanismo define como o conteúdo é armazenado e pesquisado. Não pode ser alterado após a criação.',
+      setupAfterCreate:
+        'As configurações próprias deste mecanismo são preenchidas depois que a base de conhecimento é criada.',
+      indexing: 'Indexação',
+      indexingDescription:
+        'Escolha como os documentos são indexados e se os arquivos originais enviados são mantidos.',
+      capabilities: {
+        doc_ingestion: 'Envio de documentos',
+        doc_parsing: 'Análise integrada',
+        parsed_markdown: 'Markdown editável',
+        retrieve_only: 'Somente recuperação',
+      },
+    },
+    librarySettings: 'Configurações da base de conhecimento',
+    documentExcerpts: 'Trechos do documento',
+    originalUnavailable: 'O arquivo original está indisponível.',
+    passagesUnavailable:
+      'Não há trechos disponíveis para navegar. Você pode pesquisar nesta base de conhecimento.',
+    passageNumber: 'Trecho {{number}}',
+    previewUnavailable: 'A visualização não está disponível para este arquivo.',
+    vectorIndex: {
+      loadFailed: 'Não foi possível carregar o status do índice vetorial.',
+      enableHint:
+        'Salvar cria um índice vetorial para os documentos existentes.',
+      disableHint:
+        'Salvar remove o índice vetorial. Os documentos continuam disponíveis para busca em texto completo.',
+      building: 'Criando índice vetorial · {{done}} / {{total}} trechos',
+      removing: 'Removendo índice vetorial…',
+      failed: 'A atualização do índice vetorial falhou.',
+      legacy:
+        'Esta base de conhecimento legada usa seu índice vetorial original. A busca está disponível. A edição, a leitura de trechos adjacentes e a alternância da indexação vetorial estão indisponíveis.',
+      partialSave:
+        'Outras configurações foram salvas, mas a atualização do índice vetorial não foi iniciada.',
+    },
+    retainOriginals: 'Manter arquivos originais',
+    retainOriginalsHint:
+      'Aplica-se a envios futuros e permite a pré-visualização de arquivos. Desativar esta opção mantém os originais salvos anteriormente.',
+    enableVectors: 'Ativar busca vetorial',
+    vectorRequirements:
+      'Requer um modelo de embedding e um banco de dados vetorial. Usa mais processamento e armazenamento. A busca híbrida é o padrão quando ativada.',
     engineSettings: 'Configurações do mecanismo',
     engineSettingsDescription:
       'Configuração do mecanismo de conhecimento selecionado',
-    engineSettingsReadonly: 'somente leitura no modo de edição',
+    retrievalTuning: 'Ajuste de recuperação',
+    indexSettings: 'Indexação de documentos',
+    engineSettingsReadonly: 'Somente leitura após a inicialização',
     engineSettingsInvalid:
       'Falha na validação das configurações do mecanismo. Verifique os campos obrigatórios',
     retrievalSettingsInvalid:
@@ -4367,6 +4626,9 @@ const ptBR = {
     noEnginesAvailable: 'Nenhum mecanismo de base de conhecimento disponível',
     installEngineHint:
       'Instale primeiro um plugin de "Mecanismo de conhecimento"',
+    createKnowledgeBaseSuccess: 'Base de conhecimento criada.',
+    knowledgeBaseDraftSaved:
+      'Rascunho salvo. Revise as configurações e salve novamente para concluir a configuração.',
     createKnowledgeBaseFailed: 'Falha ao criar a base de conhecimento: ',
     loadKnowledgeBaseFailed: 'Falha ao carregar a base de conhecimento: ',
     deleteKnowledgeBaseFailed: 'Falha ao excluir a base de conhecimento: ',
@@ -5260,6 +5522,7 @@ const ptBR = {
   settingsDialog: {
     title: 'Configurações',
     nav: {
+      services: 'Serviços',
       workspace: 'Espaço de trabalho',
       operationTrace: 'Log de operações',
       alerts: 'Alertas',
@@ -5842,6 +6105,19 @@ const ptBR = {
     connecting: 'Conectando ao serviço do WeChat...',
     waitingForScan: 'Aguardando leitura',
     retry: 'Tentar novamente',
+    enterVerifyCode: 'Digite o número exibido no seu celular',
+    verifyCodeHint:
+      'Após escanear, o WeChat mostra um número no seu celular. Digite-o aqui para continuar.',
+    verifyCodePlaceholder: 'Número',
+    verifySubmit: 'Continuar',
+    verifying: 'Verificando...',
+    verifyCodeWrong:
+      'O número não confere. Digite novamente o número exibido no seu celular.',
+    verifyCodeInvalid: 'Digite o número exibido no seu celular',
+    verifyCodeBlocked:
+      'Muitos números incorretos. Escaneie novamente mais tarde.',
+    verifyCodeRequired:
+      'O WeChat pediu o número exibido no seu celular. Escaneie novamente.',
   },
   dingtalk: {
     createApp: 'Criar app DingTalk com um clique',
@@ -5925,7 +6201,7 @@ const ptBR = {
       share: 'Compartilhar na loja de templates',
       useTitle: 'Usar um template de fluxo de trabalho',
       useHint:
-        'Cria um fluxo de trabalho desativado neste espaço de trabalho com os modelos escolhidos para você. Revise e depois ative.',
+        'Cria um fluxo de trabalho neste espaço de trabalho com os modelos escolhidos para você. Revise e depois vincule a um bot.',
       createFromTemplate: 'Criar fluxo de trabalho',
       created: 'Fluxo de trabalho “{{name}}” criado',
       notFound: 'Este template não existe ou foi removido',
@@ -6001,6 +6277,7 @@ const ptBR = {
       loop: 'Repetição',
       delay: 'Aguardar',
       table: 'Tabela de dados',
+      convert: 'Conversão de mensagens',
     },
     stepDesc: {
       start: 'Quando este fluxo é executado',
@@ -6033,6 +6310,7 @@ const ptBR = {
       delay: 'Pausa por um tempo e depois continua',
       table:
         'Adiciona, encontra, atualiza ou exclui linhas de uma tabela de dados',
+      convert: 'Transforma texto ou HTML em imagens',
     },
     picker: {
       search: 'Pesquisar etapas',
@@ -6084,6 +6362,7 @@ const ptBR = {
       is_group: 'É chat em grupo',
       group_id: 'ID do grupo',
       platform: 'Plataforma',
+      image: 'Primeira imagem',
       images: 'Imagens',
       voice: 'Voz',
       args: 'Argumentos do comando',
@@ -6381,6 +6660,10 @@ const ptBR = {
       live: 'Enviar requisições e usar ferramentas de verdade',
       liveHint:
         'Requisições e ferramentas são executadas de verdade e podem enviar ou alterar coisas',
+      questionWaiting: 'Aguardando sua resposta…',
+      questionAnswer: 'Enviar',
+      questionCancelled: 'Interrompido',
+      questionChoose: 'Escolha',
     },
     run: {
       status: {
@@ -6495,6 +6778,18 @@ const ptBR = {
       outputs: 'Resultados',
       outputsHint:
         'Chaves do dict retornado, para que as etapas seguintes possam inseri-las',
+    },
+    convert: {
+      mode: 'Conversão',
+      modes: {
+        text_image: 'Texto para imagem',
+        html: 'Renderizar HTML',
+      },
+      inputText: 'Texto a converter',
+      inputHtml: 'HTML a renderizar',
+      hint: 'Use o image do resultado como imagem em uma etapa de resposta. Se falhar, text traz o original para você responder mesmo assim. Pelo LangBot Space cada imagem consome 0,01 crédito.',
+      width: 'Largura',
+      widthHint: 'Largura da página em pixels CSS; padrão 800',
     },
     tts: {
       text: 'Texto a ler',
@@ -6895,6 +7190,9 @@ const ptBR = {
       defaultKey: 'configuracao',
       valuePlaceholder: 'Valor',
       listPlaceholder: 'Um por linha',
+      shareSandbox: 'Compartilhar o sandbox desta execução',
+      shareSandboxHint:
+        'As etapas de código e de Agente local autorizadas compartilham arquivos temporários e processos. Se a tarefa de origem fornecer um sandbox, ele será reutilizado.',
       secretPlaceholder: 'Oculto após salvar',
     },
     listeners: {
@@ -6992,7 +7290,7 @@ const ptBR = {
       timeoutHint: 'Sem resposta, segue pela ramificação “Outros”',
       minutes: '{{count}} min',
       hours: '{{count}} h',
-      note: 'Plataformas sem botões recebem um texto para responder. Reiniciar o LangBot encerra a espera. As execuções de teste seguem pelo primeiro botão.',
+      note: 'Plataformas sem botões recebem um texto para responder. Reiniciar o LangBot encerra a espera. As execuções de teste mostram aqui os botões ou o formulário e esperam sua resposta.',
     },
     ai: {
       title: 'Descreva para a IA',

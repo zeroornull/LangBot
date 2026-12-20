@@ -98,6 +98,45 @@ INTEGRATION_AREAS = {
 }
 TEST_ROOTS = ('tests/unit_tests', 'tests/integration', 'tests/smoke', 'tests/e2e')
 FULL = (['tests/unit_tests', 'tests/smoke'], ['tests/integration'])
+SCHEDULED_TASK_PATHS = (
+    'src/langbot/pkg/schedule/',
+    'src/langbot/pkg/persistence/repositories/schedule.py',
+    'src/langbot/pkg/entity/persistence/schedule.py',
+    'src/langbot/pkg/persistence/alembic/versions/0063_scheduled_tasks.py',
+    'src/langbot/pkg/api/http/service/schedule.py',
+    'src/langbot/pkg/api/http/service/workflow.py',
+    'src/langbot/pkg/api/http/controller/groups/schedules.py',
+    'src/langbot/pkg/agent/schedule_',
+    'src/langbot/pkg/platform/schedule_',
+    'src/langbot/pkg/plugin/schedule_executor.py',
+    'src/langbot/pkg/box/schedule_executor.py',
+    'src/langbot/pkg/workflow/schedule_executor.py',
+    'tests/unit_tests/schedule/',
+    'tests/unit_tests/persistence/test_schedule_repository.py',
+    'sdk/src/langbot_plugin/api/proxies/scheduled_tasks.py',
+    'sdk/tests/api/test_scheduled_tasks.py',
+)
+SCHEDULED_RUNNER_PATHS = SCHEDULED_TASK_PATHS + (
+    'src/langbot/pkg/agent/runner/',
+    'src/langbot/pkg/plugin/connector.py',
+    'src/langbot/pkg/platform/botmgr.py',
+    'src/langbot/pkg/platform/adapters/http_bot/',
+    'src/langbot/pkg/platform/sources/http_bot',
+    'sdk/src/langbot_plugin/api/entities/builtin/runner/',
+    'plugins/Runner/dify-agent/',
+    'plugins/Runner/coze-agent/',
+    'plugins/Runner/n8n-agent/',
+    'plugins/Runner/tests/test_external_schedule.py',
+    'tests/e2e/test_external_runners_protocol_e2e.py',
+    'tests/e2e/test_scheduled_tasks_e2e.py',
+    'tests/e2e/utils/external_runner_simulators.py',
+    'tests/e2e/utils/runner_runtime.py',
+    'tests/e2e/utils/config_factory.py',
+    'tests/e2e/utils/process_manager.py',
+    'tests/utils/required_suites.py',
+    'tools/base/env.py',
+    'tools/base/http_bot.py',
+)
 
 
 def select_core_tests(paths, full, root):
@@ -184,30 +223,12 @@ def build_plan(*, now=None):
     )
     box = flags['box'] or flags['sdk'] or flags['compatibility']
     box = box or any(path.startswith('tests/integration/box/') for path in paths)
-    scheduled_tasks_prefixes = (
-        'src/langbot/pkg/schedule/',
-        'src/langbot/pkg/persistence/repositories/schedule.py',
-        'src/langbot/pkg/entity/persistence/schedule.py',
-        'src/langbot/pkg/persistence/alembic/versions/0063_scheduled_tasks.py',
-        'src/langbot/pkg/api/http/service/schedule.py',
-        'src/langbot/pkg/api/http/service/workflow.py',
-        'src/langbot/pkg/api/http/controller/groups/schedules.py',
-        'src/langbot/pkg/agent/schedule_executor.py',
-        'src/langbot/pkg/platform/schedule_',
-        'src/langbot/pkg/plugin/schedule_executor.py',
-        'src/langbot/pkg/box/schedule_executor.py',
-        'src/langbot/pkg/workflow/schedule_executor.py',
-        'tests/unit_tests/schedule/',
-        'tests/unit_tests/persistence/test_schedule_repository.py',
-        'sdk/src/langbot_plugin/api/proxies/scheduled_tasks.py',
-        'sdk/tests/api/test_scheduled_tasks.py',
-    )
     scheduled_tasks = (
         flags['core_full']
         or flags['persistence']
         or flags['sdk']
         or flags['compatibility']
-        or any(path.startswith(scheduled_tasks_prefixes) for path in paths)
+        or any(path.startswith(SCHEDULED_TASK_PATHS) for path in paths)
     )
     plan = {
         'test': unit,
@@ -356,20 +377,57 @@ def suggest(paths):
                 'reason': 'Run LangRAG itself in the isolated plugin environment described in .github/workflows/plugins-knowledgeengine-shared-tests.yml.',
             }
         )
+    if touches('src/langbot/pkg/rag/', 'plugins/KnowledgeEngine/LangRAG/'):
+        pytest(
+            'Verify text-only ingestion, publication, retrieval and cleanup on SQLite and PostgreSQL.',
+            'tests/integration/persistence/test_rag_document_identity.py',
+        )
     if touches('src/langbot/pkg/rag/', 'tests/e2e/utils/local_agent.py'):
         pytest(
             'Verify the Host query and context delivery with a scripted knowledge base.',
             'tests/e2e/test_local_runner_fake_provider.py::test_local_runner_retrieves_authorized_rag_context_through_host_action',
+        )
+    if touches('src/langbot/pkg/workflow/', 'src/langbot/pkg/entity/shared_sandbox.py', 'src/langbot/pkg/box/'):
+        pytest(
+            'Check workflow sandbox inheritance, step handoff, isolation and expiration on Docker.',
+            'tests/unit_tests/workflow/test_shared_sandbox.py',
+            'tests/integration/box/test_box_integration.py::test_workflow_agent_and_code_share_one_sandbox_generation',
+        )
+    if touches('src/langbot/pkg/rag/', 'plugins/KnowledgeEngine/LangRAG/', 'plugins/misc/AgenticRAG/'):
+        pytest(
+            'Check revised support documents, automatic retrieval and explicit AgenticRAG tool calls.',
+            'tests/e2e/test_knowledge_customer_journey.py',
         )
     if touches('src/langbot/pkg/box/', 'sdk/src/langbot_plugin/box/', 'tests/utils/box.py'):
         pytest(
             'Check Docker file ownership, explicit delivery and cleanup on a reused Box.',
             'tests/integration/box/test_outbox_export.py',
         )
+    if touches(
+        'tools/runners/opensandbox_ci.py',
+        '.github/workflows/opensandbox-mixload.yml',
+        'sdk/src/langbot_plugin/box/opensandbox',
+        'sdk/tests/box/test_opensandbox',
+    ):
+        notes.append('Run Daily Endurance with validation_scope=opensandbox_only for SQLite and PostgreSQL mixload.')
+        notes.append(
+            'Run sdk/tests/box/test_opensandbox*.py with SDK dev dependencies. '
+            'On a configured Linux Box, repeat network_plugin with LANGBOT_CORE_NETWORK_BACKEND=opensandbox. '
+            'For Docker volumes on the same daemon, also test with LANGBOT_OPENSANDBOX_DOCKER_VOLUMES=1 '
+            'and LANGBOT_NETWORK_AGENT_WORKSPACES=1. For API-only snapshots unset the Docker volume flag and '
+            'set LANGBOT_OPENSANDBOX_STORAGE=snapshot and LANGBOT_TEST_EXTERNAL_BOX=1.'
+        )
     if touches('src/langbot/pkg/box/agent_', 'sdk/src/langbot_plugin/box/juicefs_'):
         notes.append(
             'For private Agent restart and isolation, run network_plugin on Docker with '
             'LANGBOT_NETWORK_AGENT_WORKSPACES=1. Check real mounts in Box cold workspace recovery.'
+        )
+    if touches('src/langbot/pkg/render/', 'src/langbot/pkg/api/application/render_operations.py', 'renderer/'):
+        pytest('Check rendering, fallback and migration.', 'tests/unit_tests/render')
+        pytest(
+            'Run against a local renderer with LANGBOT_TEST_RENDER_URL set.',
+            'tests/e2e/test_workflow_e2e.py::test_renderer_onebot_image',
+            'tests/e2e/test_render_plugin.py',
         )
     if touches('src/langbot/pkg/platform/botmgr.py', 'src/langbot/pkg/workflow/'):
         pytest(
@@ -382,6 +440,14 @@ def suggest(paths):
             'tests/e2e/test_local_runner_fake_provider.py',
             '--required-suite',
             'shared_provider_concurrency',
+        )
+    if touches(*SCHEDULED_RUNNER_PATHS):
+        pytest(
+            'Check installed scheduled Runners. Set LANGBOT_EXTERNAL_RUNNER_PROTOCOL_E2E=1 and '
+            'LANGBOT_PLUGIN_WHEELHOUSE as in external-runner-protocol.yml.',
+            'tests/e2e/test_external_runners_protocol_e2e.py::test_scheduled_conversation',
+            '--required-suite',
+            'external_runner_protocol',
         )
     for path in sorted(services):
         pytest('Changed service test. Check its prerequisites and opt-in settings first.', path)

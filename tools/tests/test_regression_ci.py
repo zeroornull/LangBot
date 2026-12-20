@@ -769,6 +769,9 @@ class MixedScheduleTest(unittest.TestCase):
         for name in ('endurance', 'postgres-endurance'):
             job = workflow['jobs'][name]
             step = next(s for s in job['steps'] if s.get('id') == 'execute')
+            lane = 'daily' if name == 'endurance' else 'daily-pg'
+            paths = [s.get('with', {}).get('path', '') for s in job['steps'] if 'upload-artifact' in s.get('uses', '')]
+            self.assertIn(f'.qa/{lane}/mixed/run/gate/suite/*/box-rss.jsonl', '\n'.join(paths))
             self.assertEqual(
                 step['env']['EXTENDED_LOAD'], "${{ github.event_name == 'schedule' || inputs.extended_load }}"
             )
@@ -776,7 +779,7 @@ class MixedScheduleTest(unittest.TestCase):
             for extended in ('true', 'false'):
                 with self.subTest(job=name, extended=extended), tempfile.TemporaryDirectory() as folder:
                     root = Path(folder)
-                    script = 'uv() { echo "$@" >> calls; }\n' + step['run']
+                    script = 'uv() { echo "${LANGBOT_QA_BOX_RSS_SHADOW:-off} $@" >> calls; }\n' + step['run']
                     env = dict(os.environ, WORKLOAD='all', EXTENDED_LOAD=extended)
                     subprocess.run(['bash', '-ec', script], cwd=root, env=env, check=True)
                     calls = [line.split() for line in (root / 'calls').read_text().splitlines()]
@@ -784,6 +787,7 @@ class MixedScheduleTest(unittest.TestCase):
                     self.assertEqual(len(calls), 3 if name == 'endurance' else 2)
                     for call in calls:
                         selected = 'endurance' in call and extended == 'true'
+                        self.assertEqual(call[0], extended if 'endurance' in call else 'off')
                         self.assertEqual('--load-profile' in call, selected)
                         self.assertEqual('--budget-seconds' in call, selected)
                         if selected:
@@ -1127,15 +1131,23 @@ class MixedScheduleTest(unittest.TestCase):
         verdict = jobs['verdict']
         self.assertEqual(set(verdict['needs']), jobs.keys() - {'verdict'})
         daily = dict.fromkeys(verdict['needs'], 'success')
-        manual = {**daily, 'dify-cloud': 'skipped'}
+        manual = {**daily, 'dify-cloud': 'skipped', 'real-clock-soak': 'skipped'}
         persistence = jobs['persistence-runtime']
         self.assertEqual(persistence['uses'], './.github/workflows/persistence-acceptance.yml')
-        self.assertNotIn('if', persistence)
+        self.assertEqual(persistence['if'], "inputs.validation_scope != 'opensandbox_only'")
         matrix = {name for name, job in jobs.items() if "inputs.validation_scope == 'full'" in job.get('if', '')}
         workload_only = {**manual, **dict.fromkeys(matrix, 'skipped')}
         commands = [
             (True, True, daily, 0),
             (True, False, manual, 0),
+            (True, True, {**manual, 'dify-cloud': 'success'}, 0, False, False),
+            (True, False, {**manual, 'real-clock-soak': 'success'}, 0, False, True),
+            *[
+                (True, True, {**daily, job: status}, 1)
+                for job in ('user-journeys', 'agent-team', 'real-clock-soak')
+                for status in ('failure', 'skipped', 'cancelled')
+            ],
+            (True, True, {**daily, 'real-clock-soak': 'success'}, 1, False, False),
             (False, False, workload_only, 0),
             (False, False, {**workload_only, 'persistence-runtime': 'skipped'}, 1),
             (False, False, {**workload_only, 'external-runners-protocol': 'skipped'}, 1),
@@ -1147,7 +1159,14 @@ class MixedScheduleTest(unittest.TestCase):
             (True, True, {name: state for name, state in daily.items() if name != 'migrations'}, 1),
             *[(True, True, {**daily, 'migrations': state}, 1) for state in ('failure', 'skipped', 'cancelled')],
         ]
-        for full, dify, results, expected in commands:
+        isolated = {**dict.fromkeys(daily, 'skipped'), 'opensandbox': 'success'}
+        commands += [
+            (False, False, isolated, 0, True),
+            (False, False, {**isolated, 'opensandbox': 'skipped'}, 1, True),
+            (False, False, {**isolated, 'postgres-endurance': 'success'}, 1, True),
+            (True, False, {**manual, 'opensandbox': 'failure'}, 1, False),
+        ]
+        for full, dify, results, expected, *isolated_mode in commands:
             with self.subTest(full=full, dify=dify, migrations=results.get('migrations')):
                 with tempfile.TemporaryDirectory() as folder:
                     summary = Path(folder) / 'summary.md'
@@ -1158,6 +1177,8 @@ class MixedScheduleTest(unittest.TestCase):
                             **os.environ,
                             'PATH': str(Path(sys.executable).parent) + os.pathsep + os.environ['PATH'],
                             'FULL_MATRIX': str(full).lower(),
+                            'OSB_ONLY': str(bool(isolated_mode and isolated_mode[0])).lower(),
+                            'LONG_SOAK': str(isolated_mode[1] if len(isolated_mode) > 1 else dify).lower(),
                             'LIVE_DIFY': str(dify).lower(),
                             'JOB_RESULTS': json.dumps({name: {'result': value} for name, value in results.items()}),
                             'GITHUB_STEP_SUMMARY': str(summary),
@@ -1358,7 +1379,14 @@ class MixedScheduleTest(unittest.TestCase):
         coverage_job = jobs['coverage']
         self.assertEqual(
             coverage_job['needs'],
-            ['endurance', 'api-contracts', 'state-isolation-contracts', 'fuzz-contracts', 'postgres-endurance'],
+            [
+                'endurance',
+                'api-contracts',
+                'state-isolation-contracts',
+                'fuzz-contracts',
+                'postgres-endurance',
+                'opensandbox',
+            ],
         )
         steps = {step.get('name'): step for step in coverage_job['steps']}
         self.assertEqual(
@@ -1622,7 +1650,7 @@ class MixedScheduleTest(unittest.TestCase):
             self.assertNotIn('daily-pg', text)
 
         job = workflow['jobs']['postgres-endurance']
-        self.assertNotIn('if', job)
+        self.assertEqual(job['if'], "inputs.validation_scope != 'opensandbox_only'")
         self.assertNotIn('needs', job)
         self.assertEqual(job['timeout-minutes'], 60)
         self.assertEqual(job['env']['SPACE__DISABLE_TELEMETRY'], 'true')

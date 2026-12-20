@@ -33,6 +33,7 @@ from .errors import (
     PluginRuntimeNotConnectedError,
     PluginInstallationFailedError,
     PluginNotInstalledError,
+    PluginTombstonedError,
     MarketplacePluginVersionNotFoundError,
 )
 from .archive import inspect_plugin_archive_metadata
@@ -1889,17 +1890,27 @@ class PluginRuntimeConnector(ManagedRuntimeConnector):
                 settings = None
         if settings is None:
             settings = await self._load_workspace_settings(execution_context)
+        return execution_context, self._select_setting(settings, plugin_author, plugin_name, require_enabled)
+
+    async def runner_installations(self, context: ExecutionContext, author: str, name: str):
+        """Share the Runner's fresh grant read with automatic retrieval and context providers."""
+        execution = await self.require_workspace_context(context)
+        settings = await self._load_workspace_settings(execution)
+        return self._select_setting(settings, author, name, True), settings
+
+    @staticmethod
+    def _select_setting(settings, plugin_author: str, plugin_name: str, require_enabled: bool):
         for setting in settings:
             if setting.plugin_author == plugin_author and setting.plugin_name == plugin_name:
                 if require_enabled and getattr(setting, 'tombstoned_at', None):
-                    raise ValueError(
+                    raise PluginTombstonedError(
                         f'Plugin {plugin_author}/{plugin_name} was unloaded due to inactivity. Reinstall it in the workspace.'
                     )
                 if require_enabled and not setting.enabled:
                     from ..api.application.plugin_permissions import fail
 
                     fail('permission_denied', f'Plugin {plugin_author}/{plugin_name} is disabled')
-                return execution_context, setting
+                return setting
         raise PluginNotInstalledError(f'Plugin {plugin_author}/{plugin_name} is not installed in this Workspace')
 
     async def _target_binding(
@@ -4018,8 +4029,6 @@ class PluginRuntimeConnector(ManagedRuntimeConnector):
                 'if installation failed, check the installation task and runtime logs, then retry.'
             ) from None
         if getattr(setting, 'tombstoned_at', None):
-            from .errors import PluginTombstonedError
-
             raise PluginTombstonedError(
                 'The Runner plugin was unloaded due to inactivity. Open Plugins in the workspace to reinstall it.'
             )

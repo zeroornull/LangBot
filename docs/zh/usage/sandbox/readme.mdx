@@ -14,7 +14,7 @@ Box Runtime 给内置 Agent 一个统一的执行环境：跑命令、读写文�
 | `exec` | 在沙箱内执行 Shell 命令 |
 | `read` | 读取工作区文件 |
 | `write` | 创建或覆盖文件 |
-| `edit` | 字符串替换式修改文件 |
+| `edit` | 仅替换 UTF-8 文件中唯一匹配的字符串。无法按 UTF-8 解码时，保留原文件并返回错误。 |
 | `glob` | 按 glob 模式查找文件 |
 | `grep` | 按正则搜索文件内容 |
 
@@ -39,6 +39,20 @@ Box Runtime 给内置 Agent 一个统一的执行环境：跑命令、读写文�
 <Warning>
 同一作用域内的命令共享文件系统状态。需要独立工作区请选择"每条消息"。作用域是会话复用规则，不是安全边界；Host 后端即使使用不同作用域，也没有主机级隔离。
 </Warning>
+
+### 工作流中的沙箱交接
+
+在工作流设置中打开**共享本次任务的沙箱**。例如，第一个本地 Agent 把数据写到 `/workspace/data.csv`，Python 代码节点处理文件，再由另一个 Agent 读取结果。调用或移交给子工作流时也会沿用这个沙箱。每个 Agent 仍需单独获得所用工具的权限。
+
+开关默认关闭。开启后，首次使用时才申请沙箱，工作流结束时释放。同一聊天再次运行会使用新沙箱。如果上游任务已提供共享沙箱，工作流会沿用它，由上游管理生命周期。执行中沙箱失效会报错，请从已保存的结果重新开始。
+
+### 定时任务与协作
+
+没有聊天目标的独立 Agent 定时任务使用默认设置时，同一条定时任务的多次执行可以复用沙箱。不同定时任务默认分开。自定义复用范围仍按模板计算，请在无聊天目标时避免使用需要群聊或私聊信息的变量。
+
+要让两条后台 Agent 定时任务交接文件，请在**共享沙箱组**中填写相同组名，例如 `reports`。仅同一工作区、同一创建者的同组任务可以复用。通过 API 创建无聊天目标的 Agent 任务或带 `input_text` 的消息工作流任务时，可设置 `action_spec.sandbox_group`。组名限 1 至 128 个英文字母、数字或 `._:-`。仅将可相互信任的任务放在同一组，重要文件请另存。
+
+如果插件获准为协作任务指定独立沙箱，任务范围优先于 LocalAgent 的普通复用模板。只有同一工作区内同一个插件安装实例发起且范围相同的任务可以这样共享文件和进程。仅支持全局沙箱的部署无法提供该隔离方式。沙箱回收后请从保存的成果恢复工作。
 
 ## 生命周期
 
@@ -80,7 +94,7 @@ Host 会以 LangBot / Box Runtime 用户的权限直接执行命令，只能处�
 
 ## 在 Agent 私聊中保留文件
 
-自托管 Docker 或 nsjail 部署可在 Core 的 `config.yaml` 中开启此功能，默认关闭。适用于机器人将私聊消息路由给 Agent、且 Agent 通过已安装的 Runner 使用 Box 的情况。群聊和其他运行方式保持原有行为。
+自托管 Docker、nsjail 或[启用持久化的 OpenSandbox](./config#opensandbox) 部署可在 Core 的 `config.yaml` 中开启此功能，默认关闭。适用于机器人将私聊消息路由给 Agent、且 Agent 通过已安装的 Runner 使用 Box 的情况。群聊和其他运行方式保持原有行为。
 
 ```yaml
 box:
@@ -106,11 +120,11 @@ box:
 - 助手导出的文件可以在回答下方下载；构建好的插件会先预览，由你确认后安装。
 - 不要在里面放密码和密钥。
 
-需要 Docker、nsjail 或 E2B，并使用 `box.file_transfer_mode: network` 和 `box.workspace_mode: private`（默认值）。`host` 后端没有隔离，助手不会使用；云端暂不支持。不可用时面板会说明原因。
+需要 Docker、nsjail、E2B 或[启用持久化的 OpenSandbox](./config#opensandbox)，并使用 `box.file_transfer_mode: network` 和 `box.workspace_mode: private`（默认值）。`host` 后端没有隔离，助手不会使用；云端暂不支持。不可用时面板会说明原因。
 
 选择本地存储时，Docker 和 nsjail 的文件在 Box Runtime 数据目录的 `workspaces/.langbot-durable-workspaces` 下。备份时请一并保留，容器部署要把这个目录挂载到持久卷。E2B 的文件在暂停的沙盒里。
 
-如果 Docker 启动失败且无法确认容器已清理，Box 会保留同一目录下的 `<owner>.docker-start` 文件，暂停使用这个持久工作区。助手和私聊 Agent 都适用。管理员应先停止 Box Runtime，核对文件中记录的容器名和工作区归属。确认容器已移除、没有其他写入者后，仅删除对应的 `.docker-start` 文件，再启动 Box Runtime。无法确认时请保留该文件。
+如果 Docker 启动失败且无法确认容器已清理，Box 会保留同一目录下的 `<owner>.docker-start` 文件，暂停使用这个持久工作区。助手和私聊 Agent 都适用。当前 Box Runtime 会自动重试探测。确认容器从未启动或已停止后，Box 会移除启动标记并释放名额，保留持久文件。若工作区仍被锁定，管理员应先停止 Box Runtime，核对文件中记录的容器名和工作区归属。确认容器已移除、没有其他写入者后，仅删除对应的 `.docker-start` 文件，再启动 Box Runtime。无法确认时请保留该文件。
 
 ### 为助手选择 JuiceFS 存储
 
@@ -177,7 +191,7 @@ LANGBOT_BOX_JUICEFS_BIN=/usr/local/bin/juicefs
 
 ## 工作区沙箱配置
 
-在**设置 → 工作区 → 执行环境**中选择 Docker、E2B 或 nsjail，确认后保存。配置只应用于新任务；已运行的任务和 stdio MCP 连接保留原来的后端、E2B 凭据、模板和资源限制。新能力需要配套版本的 Core、SDK 和 Box Runtime；旧 SDK 可继续启动，但不能使用此配置入口。
+在**设置 → 工作区 → 执行环境**中选择 Docker、E2B、OpenSandbox 或 nsjail，确认后保存。配置只应用于新任务；已运行的任务和 stdio MCP 连接保留原来的后端、E2B 凭据、模板和资源限制。新能力需要配套版本的 Core、SDK 和 Box Runtime；旧 SDK 可继续启动，但不能使用此配置入口。
 
 连接检查和保存不会创建沙箱。“测试运行”会创建、执行并删除一个临时 E2B 沙箱，占用配额且可能产生费用。磁盘限制在命令前后检查，不是持续的硬配额。沙箱配置仅供成员或 API Key 管理，不加入插件或 Runner 的 Workspace 工具目录；管理 MCP 客户端可显式调用，HTTP 和 MCP 使用同一 Application API。
 

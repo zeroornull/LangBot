@@ -52,6 +52,7 @@ import type {
   CodexDevicePoll,
 } from '@/app/infra/entities/codex';
 import {
+  type VectorIndexStatus,
   ApiRespProviderRequesters,
   ApiRespProviderRequester,
   ApiRespProviderLLMModels,
@@ -90,6 +91,9 @@ import {
   ApiRespKnowledgeBase,
   KnowledgeBase,
   ApiRespKnowledgeBaseFiles,
+  KnowledgeFileChunk,
+  KnowledgeDocument,
+  KnowledgeDocumentVersion,
   ApiRespKnowledgeBaseRetrieve,
   ApiRespProviderEmbeddingModels,
   ApiRespProviderEmbeddingModel,
@@ -132,6 +136,10 @@ import {
   ApiRespWorkflowExecution,
   ApiRespWorkflowTest,
   AssistantRecordSettings,
+  SearchServiceProvider,
+  SearchServiceSettings,
+  RenderServiceProvider,
+  RenderServiceSettings,
   AssistantSandboxState,
   CreateWorkflowRequest,
   UpdateWorkflowRequest,
@@ -310,8 +318,10 @@ export class BackendClient extends BaseHttpClient {
   public testWorkspaceSandbox(
     e2b?: E2BConfigInput,
     e2bSource?: E2BSourceMode,
+    backend?: 'opensandbox',
   ): Promise<WorkspaceSandboxSettings> {
     return this.post('/api/v1/workspaces/current/sandbox/test', {
+      ...(backend ? { backend } : {}),
       ...(e2b ? { e2b } : {}),
       ...(e2bSource ? { e2b_source: e2bSource } : {}),
     });
@@ -1300,18 +1310,14 @@ export class BackendClient extends BaseHttpClient {
   }
 
   // ============ File management API ============
-  public uploadDocumentFile(file: File): Promise<{ file_id: string }> {
+  public uploadDocumentFile(
+    file: File,
+    config?: RequestConfig,
+  ): Promise<{ file_id: string }> {
     const formData = new FormData();
     formData.append('file', file);
 
-    return this.request<{ file_id: string }>({
-      method: 'post',
-      url: '/api/v1/files/documents',
-      data: formData,
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
+    return this.postFile('/api/v1/files/documents', formData, config);
   }
 
   // ============ Knowledge Base API ============
@@ -1323,39 +1329,229 @@ export class BackendClient extends BaseHttpClient {
     return this.get(`/api/v1/knowledge/bases/${uuid}`);
   }
 
+  public getKnowledgeVectorIndex(
+    uuid: string,
+    config?: RequestConfig,
+  ): Promise<VectorIndexStatus> {
+    return this.get(
+      `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/vector-index`,
+      undefined,
+      config,
+    );
+  }
+
+  public setKnowledgeVectorIndex(
+    uuid: string,
+    enabled: boolean,
+    model?: string,
+    config?: RequestConfig,
+  ): Promise<VectorIndexStatus> {
+    return this.put(
+      `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/vector-index`,
+      {
+        enabled,
+        ...(enabled && model ? { embedding_model_uuid: model } : {}),
+      },
+      config,
+    );
+  }
+
   public createKnowledgeBase(base: KnowledgeBase): Promise<{ uuid: string }> {
     return this.post('/api/v1/knowledge/bases', base);
   }
 
   public updateKnowledgeBase(
     uuid: string,
-    base: KnowledgeBase,
+    base: Partial<KnowledgeBase>,
   ): Promise<{ uuid: string }> {
     return this.put(`/api/v1/knowledge/bases/${uuid}`, base);
   }
 
-  public uploadKnowledgeBaseFile(
+  public uploadKnowledgeImage(
+    kbId: string,
+    file: File,
+    workspaceUuid: string,
+  ): Promise<{ id: string }> {
+    return this.post(
+      `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/images`,
+      file,
+      {
+        workspaceUuid,
+        headers: { 'Content-Type': 'application/octet-stream' },
+        params: { filename: file.name },
+      },
+    );
+  }
+
+  public async getKnowledgeImage(
+    kbId: string,
+    artifactId: string,
+    fileId: string | undefined,
+    config: RequestConfig,
+  ): Promise<Blob> {
+    const response = await this.downloadFile(
+      `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/images/${encodeURIComponent(artifactId)}`,
+      { ...config, params: { file_id: fileId } },
+    );
+    return response.data;
+  }
+
+  public async uploadKnowledgeDocument(
     uuid: string,
-    file_id: string,
-    parserPluginId?: string,
-  ): Promise<object> {
-    return this.post(`/api/v1/knowledge/bases/${uuid}/files`, {
-      file_id,
-      parser_plugin_id: parserPluginId,
-    });
+    file: File,
+    parserPluginId: string | undefined,
+    workspaceUuid: string,
+  ): Promise<{ task_id: number; file_uuid?: string }> {
+    const config = { workspaceUuid };
+    const filesPath = `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/files`;
+    const { file_id } = await this.uploadDocumentFile(file, config);
+    return this.post(
+      filesPath,
+      { file_id, parser_plugin_id: parserPluginId },
+      config,
+    );
   }
 
   public getKnowledgeBaseFiles(
     uuid: string,
+    config?: RequestConfig,
   ): Promise<ApiRespKnowledgeBaseFiles> {
-    return this.get(`/api/v1/knowledge/bases/${uuid}/files`);
+    return this.get(
+      `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/files`,
+      undefined,
+      config,
+    );
+  }
+
+  public createKnowledgeDocument(
+    kbId: string,
+    name: string,
+    markdown: string,
+    config: RequestConfig,
+  ): Promise<KnowledgeDocument> {
+    return this.post(
+      `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/documents`,
+      { name, markdown },
+      config,
+    );
+  }
+
+  private knowledgeFilePath(kbId: string, fileId: string) {
+    return `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/files/${encodeURIComponent(fileId)}`;
+  }
+
+  public getKnowledgeDocument(
+    kbId: string,
+    fileId: string,
+    config: RequestConfig,
+  ): Promise<KnowledgeDocument> {
+    return this.get(
+      `${this.knowledgeFilePath(kbId, fileId)}/document`,
+      undefined,
+      config,
+    );
+  }
+
+  public saveKnowledgeDocument(
+    kbId: string,
+    fileId: string,
+    expectedVersion: number,
+    markdown: string,
+    config: RequestConfig,
+  ): Promise<KnowledgeDocument> {
+    return this.put(
+      `${this.knowledgeFilePath(kbId, fileId)}/document`,
+      { expected_version: expectedVersion, markdown },
+      config,
+    );
+  }
+
+  public listKnowledgeDocumentVersions(
+    kbId: string,
+    fileId: string,
+    config: RequestConfig,
+  ): Promise<{ versions: KnowledgeDocumentVersion[] }> {
+    return this.get(
+      `${this.knowledgeFilePath(kbId, fileId)}/versions`,
+      undefined,
+      config,
+    );
+  }
+
+  public getKnowledgeDocumentVersion(
+    kbId: string,
+    fileId: string,
+    version: number,
+    config: RequestConfig,
+  ): Promise<KnowledgeDocumentVersion & { markdown: string }> {
+    return this.get(
+      `${this.knowledgeFilePath(kbId, fileId)}/versions/${version}`,
+      undefined,
+      config,
+    );
+  }
+
+  public restoreKnowledgeDocument(
+    kbId: string,
+    fileId: string,
+    version: number,
+    expectedVersion: number,
+    config: RequestConfig,
+  ): Promise<KnowledgeDocument> {
+    return this.post(
+      `${this.knowledgeFilePath(kbId, fileId)}/versions/${version}/restore`,
+      { expected_version: expectedVersion },
+      config,
+    );
+  }
+
+  public async getKnowledgeFileOriginal(
+    kbId: string,
+    fileId: string,
+    config: RequestConfig,
+  ): Promise<Blob> {
+    const response = await this.downloadFile(
+      `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/files/${encodeURIComponent(fileId)}/original`,
+      config,
+    );
+    return response.data;
+  }
+
+  public getKnowledgeFileChunks(
+    kbId: string,
+    fileId: string,
+    offset: number,
+    config: RequestConfig,
+  ): Promise<{ items: KnowledgeFileChunk[]; total: number }> {
+    return this.get(
+      `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/files/${encodeURIComponent(fileId)}/chunks`,
+      { offset, limit: 20 },
+      config,
+    );
+  }
+
+  public renameKnowledgeBaseFile(
+    kbId: string,
+    fileId: string,
+    fileName: string,
+    config: RequestConfig,
+  ): Promise<{ display_name: string }> {
+    return this.patch(
+      `/api/v1/knowledge/bases/${encodeURIComponent(kbId)}/files/${encodeURIComponent(fileId)}`,
+      { file_name: fileName },
+      config,
+    );
   }
 
   public deleteKnowledgeBaseFile(
     uuid: string,
     file_id: string,
+    config?: RequestConfig,
   ): Promise<object> {
-    return this.delete(`/api/v1/knowledge/bases/${uuid}/files/${file_id}`);
+    return this.delete(
+      `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/files/${encodeURIComponent(file_id)}`,
+      config,
+    );
   }
 
   public deleteKnowledgeBase(uuid: string): Promise<object> {
@@ -3336,6 +3532,49 @@ export class BackendClient extends BaseHttpClient {
     input: WorkflowTestRequest,
   ): Promise<ApiRespWorkflowTest> {
     return this.post(`/api/v1/workflows/${uuid}/test`, input);
+  }
+  public getSearchServiceSettings(): Promise<SearchServiceSettings> {
+    return this.get('/api/v1/workspaces/current/services/search');
+  }
+  /** Leave `apiKey` undefined (or `***`) to keep the saved key. */
+  public setSearchServiceSettings(
+    provider: SearchServiceProvider,
+    apiKey?: string,
+  ): Promise<SearchServiceSettings> {
+    return this.put('/api/v1/workspaces/current/services/search', {
+      services: {
+        search:
+          apiKey === undefined ? { provider } : { provider, api_key: apiKey },
+      },
+    });
+  }
+  /** Runs one real, uncached search with the saved provider. */
+  public testSearchService(): Promise<{ ok: boolean }> {
+    return this.post('/api/v1/workspaces/current/services/search/test', {});
+  }
+  public getRenderServiceSettings(): Promise<RenderServiceSettings> {
+    return this.get('/api/v1/workspaces/current/services/render');
+  }
+  /** Leave `token` undefined (or `***`) to keep the saved token; changing the URL clears it. */
+  public setRenderServiceSettings(
+    provider: RenderServiceProvider,
+    url: string,
+    token?: string,
+  ): Promise<RenderServiceSettings> {
+    return this.put('/api/v1/workspaces/current/services/render', {
+      services: {
+        render:
+          token === undefined ? { provider, url } : { provider, url, token },
+      },
+    });
+  }
+  /** The built-in templates: `card` for Markdown text, `html` for raw HTML input. */
+  public getRenderTemplates(): Promise<{ card: string; html: string }> {
+    return this.get('/api/v1/workspaces/current/services/render/templates');
+  }
+  /** Space renders one small image (0.01 credits); a custom renderer is probed at /healthz. */
+  public testRenderService(): Promise<{ ok: boolean }> {
+    return this.post('/api/v1/workspaces/current/services/render/test', {});
   }
   public getAssistantRecordSettings(): Promise<AssistantRecordSettings> {
     return this.get('/api/v1/assistant/records/settings');

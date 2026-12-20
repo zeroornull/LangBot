@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, Mock
 
@@ -1653,6 +1654,65 @@ class TestAgentRunProxyActions:
         assert [response.data['chunk']['content'] for response in responses] == ['ok', ' done']
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize('code', ['content_policy', 'bad_request'])
+    async def test_invoke_llm_stream_reports_content_policy_as_structured_error(self, app, code):
+        """Runners get the stable content_policy code; other requester errors keep their path."""
+        from langbot.pkg.agent.runner.session_registry import get_session_registry
+        from langbot.pkg.provider.modelmgr.errors import RequesterError
+
+        class RefusingProvider:
+            async def invoke_llm_stream(self, **kwargs):
+                raise RequesterError('blocked', code=code, status_code=400)
+                yield  # pragma: no cover
+
+        run_id = f'run_proxy_invoke_llm_stream_{code}'
+        app.query_pool.cached_queries[905] = self.query()
+        registry = get_session_registry()
+        await registry.unregister(run_id)
+        await registry.register(
+            workspace_id='workspace-a',
+            run_id=run_id,
+            runner_id='plugin:test/runner/default',
+            query_id=905,
+            plugin_identity='test/runner',
+            resources=make_agent_resources(models=[{'model_id': 'llm_stream_003'}]),
+        )
+        app.model_mgr.get_model_by_uuid.return_value = SimpleNamespace(
+            model_entity=SimpleNamespace(abilities=[], extra_args={}),
+            provider=RefusingProvider(),
+        )
+        runtime_handler = make_handler(app)
+
+        responses = []
+        try:
+            stream = runtime_handler.actions[PluginToRuntimeAction.INVOKE_LLM_STREAM.value](
+                {
+                    'run_id': run_id,
+                    'caller_plugin_identity': 'test/runner',
+                    'llm_model_uuid': 'llm_stream_003',
+                    'messages': [{'role': 'user', 'content': 'hello'}],
+                }
+            )
+            if code == 'content_policy':
+                async for response in stream:
+                    responses.append(response)
+            else:
+                with pytest.raises(RequesterError):
+                    async for response in stream:
+                        responses.append(response)
+        finally:
+            await registry.unregister(run_id)
+
+        if code == 'content_policy':
+            assert len(responses) == 1, responses
+            assert responses[0].code != 0, responses
+            assert responses[0].data['error']['code'] == 'content_policy', responses[0]
+            assert responses[0].data['error']['retryable'] is False
+            assert 'blocked' in responses[0].message
+        else:
+            assert responses == []
+
+    @pytest.mark.asyncio
     async def test_invoke_llm_stream_returns_provider_usage_event(self, app):
         """INVOKE_LLM_STREAM emits a final usage-only action response when available."""
         from langbot.pkg.agent.runner.session_registry import get_session_registry
@@ -1711,6 +1771,47 @@ class TestAgentRunProxyActions:
         assert responses[0].data['chunk']['content'] == 'ok'
         assert responses[1].data == {'usage': usage}
         assert model_requester.LLM_USAGE_QUERY_VARIABLE not in query.variables
+
+    @pytest.mark.asyncio
+    async def test_document_tool_checks_the_run_and_live_installation_grants(self, app):
+        from langbot.pkg.agent.runner.session_registry import get_session_registry
+        from langbot.pkg.agent.runner.knowledge_tools import TOOL_NAME
+
+        registry = get_session_registry()
+        runtime_handler = make_handler(app)
+        run_id = 'run_knowledge_writer'
+        tool = {'tool_name': TOOL_NAME, 'source': 'knowledge', 'source_id': TOOL_NAME, 'operations': ['call']}
+        await registry.register(
+            workspace_id='workspace-a',
+            run_id=run_id,
+            runner_id='plugin:test/runner/default',
+            query_id=None,
+            plugin_identity='test/runner',
+            execution_query=self.query(),
+            resources=make_agent_resources(tools=[tool], knowledge_bases=[{'kb_id': 'guide'}]),
+            editable_knowledge_base_uuids=['guide'],
+            processor_type='agent',
+            processor_id='writer',
+        )
+        call = runtime_handler.actions[PluginToRuntimeAction.CALL_TOOL.value]
+        args = {
+            'run_id': run_id,
+            'caller_plugin_identity': 'test/runner',
+            'tool_name': TOOL_NAME,
+            'parameters': {'action': 'list', 'kb_uuid': 'guide'},
+        }
+        try:
+            response = await call(dict(args))
+            assert response.code == 0, response
+            assert app.tool_mgr.execute_func_call.await_args.kwargs['source_ref'] == {
+                'source': 'knowledge',
+                'source_id': TOOL_NAME,
+            }
+            app.test_plugin_installation.permission_grants = {'capabilities': []}
+            assert (await call(dict(args))).code != 0
+            app.tool_mgr.execute_func_call.assert_awaited_once()
+        finally:
+            await registry.unregister(run_id)
 
     @pytest.mark.asyncio
     async def test_call_tool_passes_current_query(self, app):
@@ -2478,7 +2579,7 @@ def knowledge_host(monkeypatch):
     monkeypatch.setattr(session_registry, '_global_registry', registry)
     app = SimpleNamespace(
         logger=Mock(),
-        persistence_mgr=SimpleNamespace(),
+        persistence_mgr=SimpleNamespace(tenant_uow=nullcontext),
         plugin_connector=SimpleNamespace(
             require_workspace_context=AsyncMock(side_effect=lambda context: context),
             call_rag_retrieve=AsyncMock(

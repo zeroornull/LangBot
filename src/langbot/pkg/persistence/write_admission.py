@@ -193,10 +193,15 @@ def _current_deadline():
 @asynccontextmanager
 async def _write_timer(deadline, operation_name):
     """Recheck the live budget before interrupting the task that owns the slot."""
+    end = deadline()
+    dynamic = any(callable(source) for source in _write_deadlines.get())
+    if end is None and not dynamic:
+        yield
+        return
+
     loop = asyncio.get_running_loop()
     handle = None
     timer = asyncio.timeout(None)
-    dynamic = any(callable(source) for source in _write_deadlines.get())
 
     getter_error = None
 
@@ -218,7 +223,6 @@ async def _write_timer(deadline, operation_name):
 
     try:
         async with timer:
-            end = deadline()
             if end is not None and end <= monotonic():
                 raise PersistenceWriteTimeoutError(operation_name)
             arm(end)
@@ -232,6 +236,8 @@ async def _write_timer(deadline, operation_name):
     finally:
         if handle is not None:
             handle.cancel()
+        # Break arm -> refresh -> arm so a finished timer releases its task immediately.
+        del refresh
 
 
 def is_independent_write_connection(connection) -> bool:
@@ -329,8 +335,11 @@ async def run_write_transaction(
     )
     pooled = sqlite and not isinstance(engine.pool, NullPool)
     aiosqlite = sqlite and engine.dialect.driver == 'aiosqlite'
-    if aiosqlite and not event.contains(engine.sync_engine, 'handle_error', _keep_aiosqlite_connection_on_cancel):
-        event.listen(engine.sync_engine, 'handle_error', _keep_aiosqlite_connection_on_cancel)
+    # SQLAlchemy dispatches handle_error on the dialect. Key the registration
+    # by that same object: a disposed Engine's id can be reused while its
+    # dialect and the corresponding listener are still alive.
+    if aiosqlite and not event.contains(engine.dialect, 'handle_error', _keep_aiosqlite_connection_on_cancel):
+        event.listen(engine.dialect, 'handle_error', _keep_aiosqlite_connection_on_cancel)
 
     def deadline():
         end = _current_deadline()

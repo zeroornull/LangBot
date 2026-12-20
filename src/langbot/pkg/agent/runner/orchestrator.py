@@ -19,7 +19,7 @@ from langbot_plugin.api.entities.builtin.pipeline import query as pipeline_query
 
 from langbot_plugin.entities.io.actions.enums import PluginToRuntimeAction
 from .reply_stream import ReplyStreamRequest, ReplyStreamSession
-from .context_extensions import prepare_run_context
+from .context_extensions import prepare_run_context, snapshot_turn_context
 from ...utils import perf
 from ...core import app
 from ...i18n import t
@@ -34,7 +34,7 @@ from .context_builder import RunnerContextBuilder, RunnerContextPayload
 from .descriptor import RunnerDescriptor
 from . import input_spool
 from .errors import RunnerExecutionError
-from .config_schema import extract_prompt_config, project_automatic_knowledge_bases
+from .config_schema import extract_knowledge_base_uuids, extract_prompt_config
 from .execution_context import (
     append_mcp_resource_context_to_event,
     build_mcp_resource_context_addition,
@@ -265,6 +265,9 @@ class AgentRunOrchestrator:
             else None
         )
         object.__setattr__(execution_query, '_output_publication', publication)
+        object.__setattr__(execution_query, '_sandbox_scope', adapter_context.get('_sandbox_scope'))
+        # A live message can reuse its Query. Each Runner still needs its own acquisition.
+        object.__setattr__(execution_query, '_scheduled_box_receipt', None)
         object.__setattr__(execution_query, '_sandbox_backend', adapter_context.get('_sandbox_backend'))
         object.__setattr__(execution_query, '_sandbox_e2b_config', adapter_context.get('_sandbox_e2b_config', {}))
         object.__setattr__(execution_query, '_sandbox_limits', adapter_context.get('_sandbox_limits', {}))
@@ -282,7 +285,7 @@ class AgentRunOrchestrator:
             execution_event = event.model_copy(deep=True)
             append_mcp_resource_context_to_event(execution_event, resource_addition)
 
-        installation = await self.resource_builder.installation_for_run(execution_context, descriptor)
+        installation, settings = await self.resource_builder.installations_for_run(execution_context, descriptor)
         resources = await self.resource_builder.build_resources_from_binding(
             execution_context=execution_context,
             event=event,
@@ -292,6 +295,13 @@ class AgentRunOrchestrator:
             installation=installation,
         )
         box_allowed = installation is None or self.resource_builder.apply_installation_grants(resources, installation)
+        # Resolve ownership once during the existing authorized KB lookup. Only
+        # retrievable IDs go to their provider, never pass private tags to a Runner.
+        kb_owners = {}
+        for kb in resources.get('knowledge_bases', []):
+            engine = kb.pop('_engine', None)
+            if engine and 'retrieve' in kb.get('operations', ()):
+                kb_owners[kb['kb_id']] = engine
         # Telemetry: report what this run was granted (never what it used). The
         # materialized resource list is authoritative for tools/skills/models;
         # the Runner's own config form is authoritative for its selectors.
@@ -316,6 +326,15 @@ class AgentRunOrchestrator:
             descriptor=descriptor,
             resources=resources,
         )
+        # A targetless schedule owns a stable conversation even without a chat launcher.
+        # Preserve custom Runner templates and leave bot-bound conversations unchanged.
+        scheduled = adapter_context.get('_isolated_schedule')
+        if (
+            scheduled is not None
+            and event.conversation_id == f'schedule_{scheduled.task_uuid}'
+            and context.get('conversation')
+        ):
+            context['conversation']['session_id'] = event.conversation_id
         if session_controls.declaration(descriptor, binding.runner_config):
             context['runtime']['metadata']['managed_session'] = True
             context['context']['available_apis']['steering_pull'] = False
@@ -323,14 +342,14 @@ class AgentRunOrchestrator:
         context['context']['available_apis']['box'] = box_allowed
         context['context']['available_apis']['storage'] = any(resources['storage'].values())
         query_variables = execution_query.variables or {}
-        if binding.processor_type == 'pipeline' and '_knowledge_base_uuids' in query_variables:
-            selected_kbs = query_variables['_knowledge_base_uuids']
-            context['config'] = project_automatic_knowledge_bases(
-                descriptor,
-                binding.runner_config,
-                selected_kbs if isinstance(selected_kbs, list) else [],
-                [kb['kb_id'] for kb in resources.get('knowledge_bases', [])],
-            )
+        context['config'] = self.resource_builder.automatic_knowledge_config(
+            execution_context, descriptor, binding, resources, settings, kb_owners, query_variables
+        )
+        if context['config'] is not binding.runner_config:
+            # An automatic-search veto must not silently disable explicit knowledge tools.
+            configured = extract_knowledge_base_uuids(descriptor, binding.runner_config)
+            allowed = {kb['kb_id'] for kb in resources['knowledge_bases'] if 'retrieve' in kb['operations']}
+            context['context']['selected_knowledge_base_ids'] = [key for key in configured if key in allowed]
         recovery = (adapter_context or {}).get('_recovery')
         if recovery:
             context['run_id'] = recovery['run_id']
@@ -341,9 +360,24 @@ class AgentRunOrchestrator:
         ]
         # Every invocation owns a new run; conversation state is not a recovery snapshot.
         prepare_execution_query(execution_query, event, authorized_skill_names)
-        prompt_extensions = await prepare_run_context(
-            self.ap, execution_context, binding, event, execution_query, resources, adapter_context or {}
+        extra = await prepare_run_context(
+            self.ap,
+            execution_context,
+            binding,
+            event,
+            execution_query,
+            resources,
+            adapter_context or {},
+            turn=context['context'],
+            kb_owners=kb_owners,
+            settings=settings,
         )
+        prompt_extensions = snapshot_turn_context(
+            query_variables if binding.processor_type == 'pipeline' else {}, extra
+        )
+        context['context']['turn_references'] = [
+            block['content'] for block in prompt_extensions if isinstance(block['content'], str)
+        ]
         execution_query.variables.pop(skill_loader.ACTIVATED_SKILLS_KEY, None)
 
         session_query_id = None
@@ -504,7 +538,7 @@ class AgentRunOrchestrator:
             )
             if turn:
                 object.__setattr__(execution_query, '_managed_box_turn', turn)
-            if box_allowed:
+            if box_allowed and execution_query._sandbox_scope is None:
                 agent_turn = AgentWorkspaceTurn.for_run(
                     self.ap,
                     execution_query,
@@ -537,6 +571,7 @@ class AgentRunOrchestrator:
                 state_context=state_context,
                 execution_query=execution_query,
                 platform_context=freeze_platform_context(event),
+                editable_knowledge_base_uuids=binding.resource_policy.editable_knowledge_base_uuids,
                 reply_streams=reply_streams,
                 binding_id=binding.binding_id,
                 processor_type=binding.processor_type,
@@ -831,10 +866,12 @@ class AgentRunOrchestrator:
                                         )
                                         auto_reply_stream_open = True
                             elif has_completed_message:
-                                reply_text = result.content
-                                if isinstance(reply_text, str):
-                                    reply_text = _visible_auto_reply_text(reply_text)
-                                    if auto_reply_prefix and result.content.startswith(auto_reply_prefix):
+                                content = result.content
+                                if isinstance(content, list):
+                                    content = ''.join(part.text or '' for part in content if part.type == 'text')
+                                if isinstance(content, str):
+                                    reply_text = _visible_auto_reply_text(content)
+                                    if auto_reply_prefix and content.startswith(auto_reply_prefix):
                                         visible_prefix = _visible_auto_reply_text(auto_reply_prefix)
                                         if reply_text.startswith(visible_prefix):
                                             reply_text = reply_text[len(visible_prefix) :]

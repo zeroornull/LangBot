@@ -1736,20 +1736,9 @@ async def test_direct_agent_streams_output_to_the_originating_platform(
         assert adapter.send_message.await_args.args[2][0].text == ('hello world' if completed_message else 'hello')
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize('tool_name', ['present_interactive_card', 'event_reply'])
-async def test_direct_agent_delivers_text_after_card_without_repeating_explicit_reply(clean_agent_state, tool_name):
-    from langbot.pkg.agent.runner.host_models import (
-        AgentBinding,
-        AgentEventEnvelope,
-        BindingScope,
-        DeliveryPolicy,
-        ResourcePolicy,
-        StatePolicy,
-    )
-    from langbot_plugin.api.entities.builtin.runner.delivery import DeliveryContext
-    from langbot_plugin.api.entities.builtin.runner.input import AgentInput
-
+def _direct_reply_frames(tool_name):
+    if tool_name is None:
+        return []
     results = []
     if tool_name == 'present_interactive_card':
         results.append({'type': 'message.delta', 'data': {'chunk': {'role': 'assistant', 'content': 'Before'}}})
@@ -1795,16 +1784,38 @@ async def test_direct_agent_delivers_text_after_card_without_repeating_explicit_
                 'data': {'chunk': {'role': 'assistant', 'content': '<think>Checking available tools</think>After'}},
             }
         )
+    return results
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('tool_name', ['present_interactive_card', 'event_reply', None])
+@pytest.mark.parametrize('blocks', [False, True])
+async def test_direct_agent_delivers_text_after_card_without_repeating_explicit_reply(
+    clean_agent_state, tool_name, blocks
+):
+    from langbot.pkg.agent.runner.host_models import (
+        AgentBinding,
+        AgentEventEnvelope,
+        BindingScope,
+        DeliveryPolicy,
+        ResourcePolicy,
+        StatePolicy,
+    )
+    from langbot_plugin.api.entities.builtin.runner.delivery import DeliveryContext
+    from langbot_plugin.api.entities.builtin.runner.input import AgentInput
+
+    results = _direct_reply_frames(tool_name)
+    content = [{'type': 'text', 'text': 'Af'}, {'type': 'text', 'text': 'ter'}] if blocks else 'After'
     results.extend(
         [
-            {'type': 'message.completed', 'data': {'message': {'role': 'assistant', 'content': 'After'}}},
+            {'type': 'message.completed', 'data': {'message': {'role': 'assistant', 'content': content}}},
             {'type': 'run.completed', 'data': {'finish_reason': 'stop'}},
         ]
     )
     connector = FakePluginConnector(results=results)
     orchestrator = AgentRunOrchestrator(FakeApplication(connector, clean_agent_state), FakeRegistry(make_descriptor()))
     adapter = types.SimpleNamespace(
-        is_stream_output_supported=AsyncMock(return_value=True),
+        is_stream_output_supported=AsyncMock(return_value=tool_name is not None),
         create_message_card=AsyncMock(return_value=True),
         reply_message_chunk=AsyncMock(),
         reply_message=AsyncMock(),
@@ -1857,7 +1868,15 @@ async def test_direct_agent_delivers_text_after_card_without_repeating_explicit_
         )
     ]
 
-    if tool_name == 'present_interactive_card':
+    if tool_name is None:
+        from langbot.pkg.agent.runner.transcript_store import TranscriptStore
+
+        rows, *_ = await TranscriptStore(clean_agent_state).page_transcript(event.conversation_id, limit=10)
+        assert [row['content'] for row in rows if row['role'] == 'assistant'] == ['Af ter' if blocks else 'After']
+        adapter.reply_message.assert_awaited_once()
+        assert str(adapter.reply_message.await_args.kwargs['message']) == 'After'
+        adapter.send_message.assert_not_awaited()
+    elif tool_name == 'present_interactive_card':
         assert adapter.create_message_card.await_count == 2
         chunks = adapter.reply_message_chunk.await_args_list
         assert [call.kwargs['bot_message'].all_content for call in chunks] == [
@@ -1875,6 +1894,30 @@ async def test_direct_agent_delivers_text_after_card_without_repeating_explicit_
 
 class TestQueryEntryAdapterParams:
     """Tests for params handling in Query entry adapter."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize('available,granted', [(True, True), (True, False), (False, True)])
+    async def test_agentic_rag_skips_only_automatic_search_when_callable(self, clean_agent_state, available, granted):
+        connector = FakePluginConnector(results=[{'type': 'run.completed', 'data': {'finish_reason': 'stop'}}])
+        ap = FakeApplication(connector, clean_agent_state)
+        orchestrator = AgentRunOrchestrator(ap, FakeRegistry(make_descriptor()))
+        query = make_query()
+        query.variables['_knowledge_base_uuids'] = ['kb_001']
+        query.variables['_host_query_knowledge_available'] = available
+        query.variables['_skip_automatic_knowledge_retrieval'] = True
+        if granted:
+            query.use_funcs[0].name = 'query_knowledge'
+            query.variables['_host_tool_source_refs']['query_knowledge'] = {
+                'source': 'plugin',
+                'source_id': 'langbot-team/AgenticRAG',
+            }
+
+        _ = [message async for message in orchestrator.run_from_query(query)]
+
+        context = connector.contexts[0]
+        assert context['config']['knowledge-bases'] == ([] if available and granted else ['kb_001'])
+        assert query.variables['_knowledge_base_uuids'] == ['kb_001']
+        assert [kb['kb_id'] for kb in context['resources']['knowledge_bases']] == ['kb_001']
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize('automatic_kbs', [['kb_001'], []], ids=['documents-only', 'disabled'])
@@ -2237,6 +2280,49 @@ class TestQueryEntryAdapterHostCapabilities:
         assert user_item['attachment_refs'][0]['content'] is None
         assert 'aGVsbG8=' not in str(user_item)
         assert 'Pinned documentation' not in str(user_item)
+
+
+@pytest.mark.asyncio
+async def test_targetless_member_schedule_uses_task_session_without_changing_chat_identity(clean_agent_state):
+    from langbot.pkg.agent.schedule_executor import AgentScheduledExecutor
+    from langbot.pkg.schedule.spi import ScheduledExecutionContext
+
+    plugin = FakePluginConnector(results=[{'type': 'run.completed', 'data': {'finish_reason': 'stop'}}])
+    app = FakeApplication(plugin, clean_agent_state)
+    orchestrator = AgentRunOrchestrator(app, FakeRegistry(make_descriptor()))
+    agent = {'uuid': 'finance', 'config': {'runner': {'id': RUNNER_ID}, 'runner_config': {RUNNER_ID: {}}}}
+    executor = AgentScheduledExecutor(
+        app,
+        agent_service=types.SimpleNamespace(get_agent=AsyncMock(return_value=agent)),
+        delivery_service=types.SimpleNamespace(_execution_context=AsyncMock(return_value=TEST_CONTEXT)),
+        orchestrator=orchestrator,
+    )
+    for task_id, run_id in [('daily', 'first'), ('daily', 'second'), ('weekly', 'third')]:
+        task = ScheduledExecutionContext(
+            workspace_uuid=TEST_CONTEXT.workspace_uuid,
+            task_uuid=task_id,
+            run_uuid=run_id,
+            occurrence_key=f'schedule:{run_id}',
+            trigger_source='schedule',
+            scheduled_for=None,
+            action_type='agent',
+            action_spec={'type': 'agent', 'agent_uuid': 'finance', 'prompt_template': 'Reconcile orders'},
+            agent_creator='schedule:member:alice',
+        )
+        result = await executor.execute(task)
+        assert result.status == 'completed', result.error_message
+        conversation = plugin.contexts[-1]['conversation']
+        assert conversation['launcher_type'] is None and conversation['launcher_id'] is None
+        assert conversation['session_id'] == f'schedule_{task_id}'
+
+    # A chat with the same conversation ID is still bound to its own entry session.
+    plan = orchestrator.query_bridge.build_plan(make_query())
+    plan.event.conversation_id = 'schedule_daily'
+    async for _ in orchestrator.run(plan.event, plan.binding, adapter_context={'_execution_context': TEST_CONTEXT}):
+        pass
+    chat = plugin.contexts[-1]['conversation']
+    assert chat['session_id'] == plan.event.legacy_identity.session_id
+    assert chat['session_id'] != 'schedule_daily'
 
 
 @pytest.mark.asyncio
@@ -2733,8 +2819,7 @@ async def test_run_snapshot_and_diagnostics_respect_partial_installation_grants(
         permission_declaration={'capabilities': ['plugin_tools', 'knowledge.read', 'sandbox', 'storage.plugin']},
         permission_grants={'capabilities': granted},
     )
-    plugin.require_workspace_context = AsyncMock()
-    plugin._setting_for_plugin = AsyncMock(return_value=(TEST_CONTEXT, installation))
+    plugin.runner_installations = AsyncMock(return_value=(installation, []))
     orchestrator = AgentRunOrchestrator(app, FakeRegistry(make_descriptor()))
     async for _ in orchestrator.run_from_query(make_query()):
         pass

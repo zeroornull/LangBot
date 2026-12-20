@@ -531,8 +531,6 @@ class TelegramAdapter(abstract_platform_adapter.AbstractMessagePlatformAdapter):
     async def send_message(self, target_type: str, target_id: str, message: platform_message.MessageChain):
         components = await TelegramMessageConverter.yiri2target(message, self.bot)
 
-        # The suffix is the stored session thread for a forum topic or a
-        # channel comment. Ordinary reply threads are not given this suffix.
         chat_id_str, _, thread_id_str = str(target_id).partition('#')
         chat_id: int | str = int(chat_id_str) if chat_id_str.lstrip('-').isdigit() else chat_id_str
         message_thread_id = int(thread_id_str) if thread_id_str and thread_id_str.isdigit() else None
@@ -929,14 +927,7 @@ class TelegramAdapter(abstract_platform_adapter.AbstractMessagePlatformAdapter):
         if not isinstance(event.source_platform_object, Update):
             return None
 
-        message = telegram_message(event.source_platform_object)
-        if not message:
-            return None
-
-        # Reply threads in a normal supergroup, and replies in a forum's
-        # General topic, also carry message_thread_id. Only a real topic or a
-        # channel comment thread is its own session.
-        thread_id = topic_thread_id(message)
+        thread_id = topic_thread_id(telegram_message(event.source_platform_object))
         if thread_id is not None:
             if isinstance(event, platform_events.GroupMessage):
                 return f'{event.group.id}#{thread_id}'

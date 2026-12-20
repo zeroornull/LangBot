@@ -161,6 +161,8 @@ def classify(paths):
             if path in E2E_TOOL_PATHS:
                 # Imported by tests/e2e/test_*.py; keep full E2E and LocalAgent lanes active.
                 lanes |= {'core', 'box', 'packaging'}
+            elif path == 'tools/runners/opensandbox_ci.py':
+                lanes |= {'core', 'sdk', 'box', 'packaging'}
             elif path.endswith('.md'):
                 lanes.add('packaging')
             elif under(path, *REGRESSION_TOOL_PREFIXES):
@@ -171,6 +173,8 @@ def classify(paths):
                 lanes |= ALL - {'production_image'}
         elif path in {'pyproject.toml', 'uv.lock', 'pytest.ini', 'run_tests.sh', 'Makefile'}:
             lanes |= ALL - {'docs', 'workflows'}
+        elif under(path, 'renderer/', 'src/langbot/pkg/render/'):
+            lanes |= {'core', 'permissions', 'plugin_identity'}
         elif under(path, 'sdk/'):
             lanes |= CORE_BOUNDARIES | {'compatibility', 'plugins', 'packaging'}
         elif under(path, 'plugins/'):
@@ -179,6 +183,8 @@ def classify(paths):
                 lanes |= {'core', 'sdk', 'permissions', 'box', 'plugin_identity'}
         elif under(path, 'web/'):
             lanes.add('frontend')
+            if path == 'web/src/app/home/components/workspace-settings/ExecutionEnvironmentPanel.tsx':
+                lanes |= {'core', 'sdk', 'box'}
             if path in {'web/package.json', 'web/package-lock.json', 'web/pnpm-lock.yaml'}:
                 lanes.add('packaging')
         elif under(path, 'docs/'):
@@ -235,6 +241,7 @@ def classify(paths):
             if under(
                 path,
                 'src/langbot/pkg/persistence/',
+                'src/langbot/pkg/rag/',
                 'src/langbot/pkg/box/agent_retention.py',
                 'tests/unit_tests/box/test_agent_retention.py',
                 'src/langbot/pkg/storage/',
@@ -251,11 +258,15 @@ def classify(paths):
                 'src/langbot/pkg/plugin/',
                 'src/langbot/pkg/pipeline/',
                 'src/langbot/pkg/agent/',
+                'src/langbot/pkg/workflow/',
+                'src/langbot/pkg/api/http/service/workflow.py',
+                'src/langbot/pkg/api/http/service/workflow_run.py',
                 'src/langbot/pkg/storage/',
                 'tests/unit_tests/box/',
                 'tests/unit_tests/plugin/',
                 'tests/unit_tests/pipeline/',
                 'tests/unit_tests/agent/',
+                'tests/unit_tests/workflow/',
                 'tests/integration/box/',
                 'tests/e2e/',
             ):

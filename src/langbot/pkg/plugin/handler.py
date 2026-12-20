@@ -22,6 +22,7 @@ from langbot_plugin.box.errors import BoxValidationError
 
 from langbot_plugin.runtime.io import handler
 from langbot_plugin.runtime.io.connection import Connection
+from langbot_plugin.runtime.io.connections.ws import WebSocketConnection
 from langbot_plugin.entities.io.context import (
     ActionContext,
     ApplyPluginInstallationRequest,
@@ -47,12 +48,15 @@ import langbot_plugin.api.entities.builtin.pipeline.query as pipeline_query
 
 from ..api.http.context import ExecutionContext
 from ..api.application import capabilities
+from ..rag.knowledge import vision as knowledge_vision
 from ..telemetry import features as telemetry_features
 from ..entity.persistence import plugin as persistence_plugin
 from ..entity.persistence import bstorage as persistence_bstorage
+from ..provider.modelmgr import errors as model_errors
 from ..provider.modelmgr import requester as model_requester
 from ..entity.persistence import bot as persistence_bot
 
+from ..workspace.errors import WorkspaceNotFoundError
 from ..core import app
 from ..utils import constants
 from ..agent.runner.session_registry import get_session_registry
@@ -171,6 +175,20 @@ def _make_rag_error_response(error: Exception, error_type: str, **extra_context)
     context_str = f' [{", ".join(context_parts)}]' if context_parts else ''
     message = f'[{error_type}/{type(error).__name__}]{context_str} {str(error)}'
     return handler.ActionResponse.error(message=message)
+
+
+def _content_policy_error_response(exc: Exception) -> handler.ActionResponse | None:
+    """Return a structured error for provider content-review refusals.
+
+    Runners receive the stable ``content_policy`` code instead of only the
+    localized text, so they can recover without parsing translated messages.
+    """
+    if not isinstance(exc, model_errors.RequesterError) or exc.code != 'content_policy':
+        return None
+    return handler.ActionResponse.error(
+        message=str(exc),
+        data={'error': {'code': 'content_policy', 'message': str(exc), 'retryable': False}},
+    )
 
 
 def _pop_query_llm_usage(query: Any) -> dict[str, Any] | None:
@@ -339,7 +357,7 @@ def _validate_frozen_tool_source_identity(
                     MCP_TOOL_READ_RESOURCE,
                 }:
                     source_ref = {'source': source, 'source_id': source_id}
-            elif source == 'platform' and source_id == tool_name:
+            elif source in {'platform', 'knowledge'} and source_id == tool_name:
                 source_ref = {'source': source, 'source_id': source_id}
 
     if source_ref is not None:
@@ -1090,6 +1108,36 @@ class RuntimeConnectionHandler(handler.Handler):
             return None
         return query
 
+    async def _query_for_pipeline_kb(self, data, action_context):
+        query = await self._resolve_query(data, action_context)
+        if query is None:
+            return None, handler.ActionResponse.error(message=f'Query with query_id {data.get("query_id")} not found')
+        if data['kb_id'] not in await _get_pipeline_knowledge_base_uuids(self.ap, query):
+            return None, handler.ActionResponse.error(
+                message=f'Knowledge base {data["kb_id"]} is not configured for this pipeline'
+            )
+        return query, None
+
+    async def _authorize_passage_read(self, data, action_context):
+        if data.get('run_id'):
+            return await _validate_run_authorization(
+                data['run_id'],
+                'knowledge_base',
+                data['kb_id'],
+                self.ap,
+                data['caller_plugin_identity'],
+                operation='retrieve',
+                workspace_uuid=action_context.workspace_uuid,
+            )
+        query, error = await self._query_for_pipeline_kb(data, action_context)
+        if error:
+            return None, error
+        # Hooks may narrow the selection but cannot grant access to another document collection.
+        configured = _normalize_uuid_list(query.variables.get('_host_configured_knowledge_base_uuids'))
+        if data['kb_id'] not in configured:
+            return None, handler.ActionResponse.error(message='Knowledge base not bound to this pipeline')
+        return query, None
+
     async def _resource_exists(
         self,
         model,
@@ -1188,6 +1236,7 @@ class RuntimeConnectionHandler(handler.Handler):
         ap: app.Application,
     ):
         super().__init__(connection, disconnect_callback, cancel_active_tasks_on_close=True)
+        self.inline_small_messages = isinstance(connection, WebSocketConnection)
         self.ap = ap
         self.supports_event_batch = False
         self._outbound_installation_context: contextvars.ContextVar[InstallationBinding | None | object] = (
@@ -1351,6 +1400,10 @@ class RuntimeConnectionHandler(handler.Handler):
             message_chain_obj = platform_message.MessageChain.model_validate(message_chain)
 
             self.ap.logger.debug(f'Reply message: {message_chain_obj.model_dump(serialize_as_any=False)}')
+
+            from ..render.references import resolve_images
+
+            await resolve_images(self.ap, self._execution_context(action_context), message_chain_obj)
 
             from ..pipeline.monitoring_helper import MonitoringHelper
 
@@ -1600,6 +1653,9 @@ class RuntimeConnectionHandler(handler.Handler):
 
             origin = await self._resolve_origin_query(data, action_context)
             try:
+                from ..render.references import resolve_images
+
+                await resolve_images(self.ap, execution_context, message_chain_obj)
                 result = await bot.adapter.send_message(
                     target_type,
                     target_id,
@@ -1866,16 +1922,32 @@ class RuntimeConnectionHandler(handler.Handler):
             remove_think = _resolve_remove_think(data, query)
             effective_funcs = funcs_obj if 'func_call' in (llm_model.model_entity.abilities or []) else []
 
-            result = await capabilities.invoke_llm(
-                self.ap,
-                execution_context,
-                llm_model,
-                messages,
-                query=query,
-                funcs=effective_funcs,
-                extra_args=extra_args,
-                remove_think=remove_think,
-            )
+            if session and getattr(query, '_kb_hits', None):
+                messages = await knowledge_vision.with_knowledge_images(
+                    self.ap,
+                    execution_context,
+                    query,
+                    llm_model,
+                    [provider_message.Message.model_validate(message) for message in messages],
+                    session,
+                    get_session_registry(),
+                )
+            try:
+                result = await capabilities.invoke_llm(
+                    self.ap,
+                    execution_context,
+                    llm_model,
+                    messages,
+                    query=query,
+                    funcs=effective_funcs,
+                    extra_args=extra_args,
+                    remove_think=remove_think,
+                )
+            except model_errors.RequesterError as exc:
+                error_response = _content_policy_error_response(exc)
+                if error_response is None:
+                    raise
+                return error_response
 
             usage = None
             if isinstance(result, tuple):
@@ -1956,25 +2028,41 @@ class RuntimeConnectionHandler(handler.Handler):
             remove_think = _resolve_remove_think(data, query)
             effective_funcs = funcs_obj if 'func_call' in (llm_model.model_entity.abilities or []) else []
 
-            async with aclosing(
-                llm_model.provider.invoke_llm_stream(
-                    query=query,
-                    model=llm_model,
-                    messages=messages_obj,
-                    funcs=effective_funcs,
-                    extra_args=effective_extra_args,
-                    remove_think=remove_think,
-                    execution_context=execution_context,
-                )
-            ) as owned_stream:
-                async for chunk in owned_stream:
-                    if chunk is None:
-                        continue
-                    yield handler.ActionResponse.success(
-                        data={
-                            'chunk': chunk.model_dump(),
-                        },
+            messages_obj = await knowledge_vision.with_knowledge_images(
+                self.ap,
+                execution_context,
+                query,
+                llm_model,
+                messages_obj,
+                session,
+                get_session_registry(),
+            )
+            try:
+                async with aclosing(
+                    llm_model.provider.invoke_llm_stream(
+                        query=query,
+                        model=llm_model,
+                        messages=messages_obj,
+                        funcs=effective_funcs,
+                        extra_args=effective_extra_args,
+                        remove_think=remove_think,
+                        execution_context=execution_context,
                     )
+                ) as owned_stream:
+                    async for chunk in owned_stream:
+                        if chunk is None:
+                            continue
+                        yield handler.ActionResponse.success(
+                            data={
+                                'chunk': chunk.model_dump(),
+                            },
+                        )
+            except model_errors.RequesterError as exc:
+                error_response = _content_policy_error_response(exc)
+                if error_response is None:
+                    raise
+                yield error_response
+                return
             usage = _pop_query_llm_usage(query)
             if usage is not None:
                 yield handler.ActionResponse.success(
@@ -2343,19 +2431,19 @@ class RuntimeConnectionHandler(handler.Handler):
 
         @self.action(PluginToRuntimeAction.VECTOR_UPSERT)
         async def vector_upsert(data: dict[str, Any]) -> handler.ActionResponse:
-            action_context, _ = await self._require_plugin_action_context()
+            action_context, identity = await self._require_plugin_action_context()
             execution_context = self._execution_context(action_context)
             collection_id = data['collection_id']
             vectors = data['vectors']
             ids = data['ids']
             metadata = data.get('metadata')
             documents = data.get('documents')
-            if len(vectors) != len(ids):
+            if vectors is not None and len(vectors) != len(ids):
                 return handler.ActionResponse.error(message='vectors and ids must have same length')
-            if metadata and len(metadata) != len(vectors):
-                return handler.ActionResponse.error(message='metadata must match vectors length')
-            if documents and len(documents) != len(vectors):
-                return handler.ActionResponse.error(message='documents must match vectors length')
+            if metadata is not None and len(metadata) != len(ids):
+                return handler.ActionResponse.error(message='metadata must match ids length')
+            if documents is not None and len(documents) != len(ids):
+                return handler.ActionResponse.error(message='documents must match ids length')
             try:
                 await self.ap.rag_runtime_service.vector_upsert(
                     execution_context,
@@ -2364,6 +2452,7 @@ class RuntimeConnectionHandler(handler.Handler):
                     ids,
                     metadata,
                     documents,
+                    plugin_id=f'{identity.plugin_author}/{identity.plugin_name}',
                 )
                 return handler.ActionResponse.success(data={})
             except Exception as e:
@@ -2405,7 +2494,7 @@ class RuntimeConnectionHandler(handler.Handler):
 
         @self.action(PluginToRuntimeAction.VECTOR_DELETE)
         async def vector_delete(data: dict[str, Any]) -> handler.ActionResponse:
-            action_context, _ = await self._require_plugin_action_context()
+            action_context, identity = await self._require_plugin_action_context()
             execution_context = self._execution_context(action_context)
             collection_id = data['collection_id']
             file_ids = data.get('file_ids')
@@ -2416,6 +2505,7 @@ class RuntimeConnectionHandler(handler.Handler):
                     collection_id,
                     file_ids,
                     filters,
+                    plugin_id=f'{identity.plugin_author}/{identity.plugin_name}',
                 )
                 return handler.ActionResponse.success(data={'count': count})
             except Exception as e:
@@ -2654,7 +2744,6 @@ class RuntimeConnectionHandler(handler.Handler):
             """
             action_context, _ = await self._require_plugin_action_context()
             execution_context = self._execution_context(action_context)
-            query_id = data.get('query_id')
             kb_id = data['kb_id']
             query_text = data['query_text']
             top_k = data.get('top_k', 5)
@@ -2678,20 +2767,9 @@ class RuntimeConnectionHandler(handler.Handler):
                     self._require_runtime_action_context(),
                 )
             else:
-                query = await self._resolve_query(data, action_context)
-                if query is None:
-                    return handler.ActionResponse.error(
-                        message=f'Query with query_id {query_id} not found',
-                    )
-
-                # Regular plugin call: validate against the runner binding's
-                # schema-defined KB selectors or the preprocessed query scope.
-                allowed_kb_uuids = await _get_pipeline_knowledge_base_uuids(self.ap, query)
-
-                if kb_id not in allowed_kb_uuids:
-                    return handler.ActionResponse.error(
-                        message=f'Knowledge base {kb_id} is not configured for this pipeline',
-                    )
+                query, error = await self._query_for_pipeline_kb(data, action_context)
+                if error:
+                    return error
 
             kb = await self.ap.rag_mgr.get_knowledge_base_by_uuid(
                 execution_context,
@@ -2735,6 +2813,7 @@ class RuntimeConnectionHandler(handler.Handler):
                     settings=settings,
                 )
                 results = [entry.model_dump(mode='json') for entry in entries]
+                knowledge_vision.remember_hits(query, kb_id, results)
                 return handler.ActionResponse.success(data={'results': results})
             except Exception as e:
                 # The error only travels back to the calling plugin; log it so
@@ -2745,6 +2824,39 @@ class RuntimeConnectionHandler(handler.Handler):
                     f'engine={kb.get_knowledge_engine_plugin_id()} {type(e).__name__}: {e}'
                 )
                 return _make_rag_error_response(e, 'RetrievalError', kb_id=kb_id)
+
+        @self.action(_plugin_runtime_action('READ_KNOWLEDGE_BASE', 'read_knowledge_base'))
+        async def read_knowledge_base(data: dict[str, Any]) -> handler.ActionResponse:
+            action_context, _ = await self._require_plugin_action_context()
+            scope, error = await self._authorize_passage_read(data, action_context)
+            if error:
+                return error
+            execution = self._execution_context(action_context)
+            kb = await self.ap.rag_mgr.get_knowledge_base_by_uuid(execution, data['kb_id'])
+            if kb is None:
+                return handler.ActionResponse.error(message='Knowledge base not found')
+            try:
+                selection = {
+                    key: data[key]
+                    for key in ('chunk_id', 'document_id', 'window', 'offset', 'limit', 'text_offset')
+                    if key in data
+                }
+                result = await kb.read_passages(execution, **selection)
+            except (ValueError, WorkspaceNotFoundError) as exc:
+                return handler.ActionResponse.error(message=str(exc))
+            # A query or run may have ended, or lost its grant, during the SQL read.
+            from ..api.application.plugin_permissions import authorize_action
+
+            await self._require_active_action_context(action_context)
+            await authorize_action(self.ap, action_context, 'read_knowledge_base', data)
+            current, error = await self._authorize_passage_read(data, action_context)
+            if error:
+                return error
+            if current is not scope:
+                return handler.ActionResponse.error(message='Knowledge scope changed during read')
+            query = _resolve_action_query(data, scope, self.ap, action_context) if data.get('run_id') else scope
+            knowledge_vision.remember_page(query, data['kb_id'], result)
+            return handler.ActionResponse.success(data=result)
 
         # ================= Agent History/Event APIs =================
 
@@ -2780,17 +2892,19 @@ class RuntimeConnectionHandler(handler.Handler):
 
             prompt = getattr(query, 'prompt', None)
             messages = getattr(prompt, 'messages', []) or []
-            from ..pipeline.preproc.prompt_context import PREPROCESSED_SYSTEM_CONTEXT
+            system_context = session.get('prompt_extensions')
+            if system_context is None:
+                # Compatibility for callers that registered before turn preparation.
+                from ..agent.runner.context_extensions import snapshot_turn_context
 
-            system_context = (getattr(query, 'variables', None) or {}).get(PREPROCESSED_SYSTEM_CONTEXT, [])
+                system_context = snapshot_turn_context(getattr(query, 'variables', None) or {}, [])
             return handler.ActionResponse.success(
                 data={
                     'prompt': [
                         message.model_dump(mode='json') if hasattr(message, 'model_dump') else message
                         for message in messages
                     ]
-                    + system_context
-                    + (session.get('prompt_extensions') or []),
+                    + system_context,
                 }
             )
 

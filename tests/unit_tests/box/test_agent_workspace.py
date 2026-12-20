@@ -222,6 +222,8 @@ async def test_runner_cannot_select_or_bind_another_owner_or_generation(api, res
     [
         ('local', FEATURES[:-1]),
         ('local', [*FEATURES, 'juicefs_workspace']),
+        ('local', [*FEATURES, 'opensandbox_workspace']),
+        ('juicefs', [*FEATURES, 'juicefs_workspace', 'juicefs_auto_mount', 'opensandbox_workspace']),
         ('juicefs', [*FEATURES, 'juicefs_workspace']),
     ],
 )
@@ -292,7 +294,8 @@ async def test_orchestrator_releases_after_transient_file_cleanup(api, reserved,
     box.cleanup_run_files = AsyncMock(side_effect=lambda _: calls.append('files'))
     box.client.finish_durable_turn.side_effect = lambda *_: calls.append('turn')
     runner = AgentRunOrchestrator(app, FakeRegistry(make_descriptor()))
-    runner.resource_builder.installation_for_run = AsyncMock(return_value=SimpleNamespace(installation_uuid=INSTALL))
+    installation = SimpleNamespace(installation_uuid=INSTALL)
+    app.plugin_connector.runner_installations = AsyncMock(return_value=(installation, (installation,)))
     runner.resource_builder.apply_installation_grants = Mock(return_value=True)
     event, native, binding = ingress()
     binding.delivery_policy.enable_reply = False
