@@ -53,11 +53,12 @@ Available fields depend on the Runner. For a managed external Agent, edit instru
 ### Prompt library
 With the built-in Agent, the **Prompt** field has two buttons:
 - **Prompt library** opens a dialog to search reviewed prompts shared on LangBot Space. Chats show Chat prompts by default and Agents show Agent prompts; you can switch to the other kind. Choose **Replace current prompt** or **Append to current prompt**, then save.
-- **Share** submits the current prompt to LangBot Space. Prompts containing credentials such as API keys or tokens are refused; emails, phone numbers and internal URLs need your confirmation. A prompt becomes public once it passes review.
+- **Share** submits the current prompt to LangBot Space. Prompts containing credentials such as API keys or tokens are refused; emails, phone numbers and internal URLs need your confirmation. A prompt becomes public once it passes review. See Share a prompt for the full steps with screenshots.
 With a LangBot Account bound to the instance you can favorite prompts. Favorites belong to the account, so they also appear on the LangBot Space website when you sign in with it.
 On the LangBot Space templates page, a prompt's **Use** button opens your LangBot instance (your dedicated Cloud instance if you have one, otherwise LangBot Cloud; the settings button next to it sets a self-hosted address). Pick an existing Chat or Agent, or create a new one, and the prompt is written into its prompt setting and takes effect immediately. Only runners with a prompt setting, such as the built-in Agent, can receive it.
 
 ## Other Configurations
+With speech recognition enabled, each recording in a message is transcribed in order. The duration limit applies to each recording. **Keep Original Voice** places each recording before its transcript. If a recording is too long or transcription fails, **Notify User** stops processing the message without replacing any recordings. **Ignore** keeps the affected recording and continues with the others.
 If a Chat's Runner plugin is still starting, LangBot waits up to 30 seconds for that installed, enabled plugin before reporting it unavailable. This does not install plugins or confirm permissions automatically. If the Runner is missing, open **Plugins** in the same Workspace to check installation, enablement and permission confirmation. For failed downloads, dependencies or initialization, inspect the installation task and Plugin Runtime logs, resolve the cause and retry. If the plugin is running but the selected Runner is absent, check the plugin version and select an available Runner in the Chat's AI settings. The monitoring error includes the failure details.
 Please refer to the descriptions in the configuration form.
 

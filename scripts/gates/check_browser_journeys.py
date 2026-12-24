@@ -9,6 +9,38 @@ import signal
 CATALOG = Path(__file__).resolve().parents[2] / 'tests/daily/browser_cases.json'
 
 
+def explain_log_failures(work, report, required):
+    """Locate the aggregate gate's blockers without publishing logs or fingerprints."""
+    from tools.base.log_scan import blocking_anomalies, scan
+
+    blocked = {
+        (group['kind'], group['fingerprint']): index for index, group in enumerate(blocking_anomalies(report), 1)
+    }
+    print('### Browser log failures\n')
+    print('| Feature | Process | Finding | Kind | Count | First | Last |')
+    print('| --- | --- | ---: | --- | ---: | --- | --- |')
+    # Do not recount the symlink aliases created by pytest.
+    for marker in sorted({p.resolve() for p in work.glob('test_browser_*/feature')}):
+        feature = marker.read_text()
+        if feature not in required:
+            raise ValueError('Unrecognized browser feature')
+        core = marker.parent / 'core'
+        # Runtime survives Core restarts. Reuse the global verdict so a count
+        # limit exceeded across several processes still shows every source.
+        sources = [('Runtime', core.glob('plugin-runtime.*.log'))]
+        for generation, folder in enumerate([*sorted(core.glob('previous-*')), core]):
+            sources.append((f'Core {generation}', folder.glob('langbot.*.log')))
+        for process, logs in sources:
+            local = scan([(p, p.stem) for p in logs], [], [])
+            for group in blocking_anomalies(local):
+                kind = group['kind']
+                if index := blocked.get((kind, group['fingerprint'])):
+                    print(
+                        f'| {feature} | {process} | {index} | {kind} | {group["count"]} | '
+                        f'{group["first_ts"]} | {group["last_ts"]} |'
+                    )
+
+
 def check(directory, required):
     expected = {f'{suite}.json' for suite in required}
     actual = {p.name for p in directory.glob('*.json')}
@@ -29,13 +61,15 @@ def check(directory, required):
         outcomes = []
         for step in restarts:
             exit_code = step['exit_code']
-            killed = exit_code == -signal.SIGKILL
+            termination = step.get('termination')
+            recovered &= type(exit_code) is int
             if step['mode'] == 'crash':
-                recovered &= killed
+                recovered &= exit_code == -signal.SIGKILL and termination == 'crash'
                 outcomes.append('injected crash')
             else:
-                recovered &= (exit_code == 0) if suite == 'workspace' else (killed or exit_code in (0, -signal.SIGTERM))
-                outcomes.append('forced after grace period' if killed else 'normal stop')
+                stopped = exit_code == 0 and termination == 'stopped'
+                recovered &= stopped
+                outcomes.append('normal stop' if stopped else f'unexpected exit {exit_code} ({termination})')
             recovered &= step['runner_reply'] is True
         ok = evidence['passed'] is True and complete and recovered
         print(f'| {suite} | {len(passed)}/{len(names)} | {", ".join(outcomes)} | {"pass" if ok else "fail"} |')
@@ -48,4 +82,10 @@ def check(directory, required):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    check(parser.parse_args().directory, json.loads(CATALOG.read_text()))
+    parser.add_argument('--blocked-logs', type=Path)
+    args = parser.parse_args()
+    required = json.loads(CATALOG.read_text())
+    if args.blocked_logs:
+        explain_log_failures(args.directory, json.loads(args.blocked_logs.read_text()), required)
+    else:
+        check(args.directory, required)

@@ -471,7 +471,7 @@ const jaJP = {
       autoHelp:
         'インスタンスにレンダラーが設定されていればそれを使い、なければ LangBot アカウントにログインしている場合に Space を使います',
       spaceHelp:
-        'LangBot Models ゲートウェイでレンダリングし、画像 1 枚ごとに 0.01 クレジットを消費します。LangBot アカウントが必要です',
+        'LangBot Models ゲートウェイでレンダリングし、画像 1 枚ごとに 0.1 クレジットを消費します。LangBot アカウントが必要です',
       customHelp:
         '自分でデプロイした langbot-renderer（docker compose --profile all で起動したものなど）を使います',
       offHelp:
@@ -485,7 +485,7 @@ const jaJP = {
       tokenOptional: '任意',
       test: '接続テスト',
       testSpaceHelp:
-        'Space で小さな画像を 1 枚レンダリングし、0.01 クレジットを消費します',
+        'Space で小さな画像を 1 枚レンダリングし、0.1 クレジットを消費します',
       testCustomHelp: '保存済みサービスの /healthz を呼び出します',
       testOffHelp: 'オフの間はテストするサービスがありません',
       testPassed: 'レンダリングサービスは利用可能です',
@@ -1350,6 +1350,7 @@ const jaJP = {
       circuit_open: '連続失敗後のクールダウン中のためスキップしました。',
       misfire_grace_exceeded: '予定時刻に LangBot が動作していませんでした。',
       user_cancelled: 'メンバーが停止しました。',
+      runner_cancelled: 'ランナーが今回の実行をキャンセルしました。',
       host_lease_expired: '実行中に LangBot が再起動しました。',
       host_shutdown: '実行中に LangBot が停止しました。',
       timeout: 'タイムアウト時間を超えました。',
@@ -3521,6 +3522,15 @@ const jaJP = {
       stepConfirm: 'アップロード確認',
       stepResult: 'アップロード結果',
       startUpload: 'アップロード開始',
+      loadFailedHint:
+        'プラグインのアップロード設定を取得できませんでした。バックエンドへの接続を確認してください。',
+      localePreview: '言語プレビュー',
+      localePreviewHint: '下の言語を選択するとプレビューが切り替わります',
+      uploadProgress: 'アップロードの進行状況',
+      syncingHint:
+        '拡張機能マーケットと同期しています。しばらくお待ちください...',
+      uploadErrorHint:
+        'アップロード中にエラーが発生しました。確認してからもう一度お試しください。',
       uploadingTitle: '拡張マーケットにアップロード中...',
       uploadingDesc:
         'プラグインファイルをパッケージ化し、マニフェストを検証して LangBot Space と同期しています...',
@@ -4421,6 +4431,17 @@ const jaJP = {
       supportedFormats: 'PDF、DOCX、TXT、Markdown、HTML、ZIP ・ 最大 10 MB',
       uploadSuccess: '{{name}} をアップロードしました',
       uploadError: 'アップロードに失敗しました。もう一度お試しください。',
+      langragUnavailable: 'LangRAG を利用できません',
+      langragRecovery:
+        'このワークスペースに LangRAG プラグインがインストールされ、有効になっているか確認し、ページを再読み込みしてください。',
+      checkFailed: 'ファイルの確認に失敗しました',
+      transferFailed: 'ファイルのアップロードに失敗しました',
+      importFailed: 'ナレッジベースに文書を追加できませんでした',
+      networkError: 'ネットワーク接続を確認して、もう一度お試しください。',
+      reportError:
+        '再試行しても失敗する場合は、管理者にリクエスト ID を伝え、サーバーログの確認を依頼してください。',
+      errorCode: 'エラーコード',
+      requestId: 'リクエスト ID',
       checkingFile: 'ファイル形式を確認中…',
       singleFileOnly:
         '一度にアップロードできるのは1ファイルです。複数の場合は ZIP にまとめてください。',
@@ -6664,7 +6685,7 @@ const jaJP = {
       },
       inputText: '変換するテキスト',
       inputHtml: 'レンダリングする HTML',
-      hint: '結果の image は「メッセージを返信」の画像に使えます。失敗した場合は text に元の文が入るので、そのまま返信できます。LangBot Space 経由では 1 枚ごとに 0.01 クレジットを消費します。',
+      hint: '結果の image は「メッセージを返信」の画像に使えます。失敗した場合は text に元の文が入るので、そのまま返信できます。LangBot Space 経由では 1 枚ごとに 0.1 クレジットを消費します。',
       width: '幅',
       widthHint: 'ページ幅（CSS ピクセル）。既定は 800',
     },

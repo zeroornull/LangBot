@@ -200,6 +200,14 @@ import type {
   ScheduledTaskRun,
 } from '@/app/infra/entities/schedule';
 
+function browserTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * 后端服务客户端
  * 负责与后端 API 的所有交互
@@ -972,9 +980,11 @@ export class BackendClient extends BaseHttpClient {
   public getWebSocketHistoryMessages(
     pipelineId: string,
     sessionType: string,
+    sessionId?: string,
   ): Promise<ApiRespWebChatMessages> {
     return this.get(
       `/api/v1/pipelines/${pipelineId}/ws/messages/${sessionType}`,
+      sessionId ? { session_id: sessionId } : undefined,
     );
   }
 
@@ -991,8 +1001,13 @@ export class BackendClient extends BaseHttpClient {
   public resetWebSocketSession(
     pipelineId: string,
     sessionType: string,
+    sessionId?: string,
   ): Promise<{ message: string }> {
-    return this.post(`/api/v1/pipelines/${pipelineId}/ws/reset/${sessionType}`);
+    return this.post(
+      `/api/v1/pipelines/${pipelineId}/ws/reset/${sessionType}`,
+      undefined,
+      sessionId ? { params: { session_id: sessionId } } : undefined,
+    );
   }
 
   public getWebSocketConnections(pipelineId: string): Promise<{
@@ -1396,19 +1411,16 @@ export class BackendClient extends BaseHttpClient {
     return response.data;
   }
 
-  public async uploadKnowledgeDocument(
+  public addKnowledgeBaseFile(
     uuid: string,
-    file: File,
+    fileId: string,
     parserPluginId: string | undefined,
     workspaceUuid: string,
   ): Promise<{ task_id: number; file_uuid?: string }> {
-    const config = { workspaceUuid };
-    const filesPath = `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/files`;
-    const { file_id } = await this.uploadDocumentFile(file, config);
     return this.post(
-      filesPath,
-      { file_id, parser_plugin_id: parserPluginId },
-      config,
+      `/api/v1/knowledge/bases/${encodeURIComponent(uuid)}/files`,
+      { file_id: fileId, parser_plugin_id: parserPluginId },
+      { workspaceUuid },
     );
   }
 
@@ -2497,7 +2509,7 @@ export class BackendClient extends BaseHttpClient {
   public initUser(user: string, password: string): Promise<object> {
     return this.post(
       '/api/v1/user/init',
-      { user, password },
+      { user, password, timezone: browserTimezone() },
       { skipWorkspace: true },
     );
   }
@@ -3090,6 +3102,7 @@ export class BackendClient extends BaseHttpClient {
         redirect_uri: redirectUri,
         workspace_uuid: workspaceUuid,
         launch_assertion: launchAssertion,
+        timezone: browserTimezone(),
       },
       { skipWorkspace: true } as RequestConfig,
     );
@@ -3572,7 +3585,7 @@ export class BackendClient extends BaseHttpClient {
   public getRenderTemplates(): Promise<{ card: string; html: string }> {
     return this.get('/api/v1/workspaces/current/services/render/templates');
   }
-  /** Space renders one small image (0.01 credits); a custom renderer is probed at /healthz. */
+  /** Space renders one small image (0.1 credits); a custom renderer is probed at /healthz. */
   public testRenderService(): Promise<{ ok: boolean }> {
     return this.post('/api/v1/workspaces/current/services/render/test', {});
   }

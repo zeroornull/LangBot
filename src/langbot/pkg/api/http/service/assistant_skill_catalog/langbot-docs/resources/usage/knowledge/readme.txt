@@ -22,6 +22,10 @@ On single-workspace upgrades, if both the original and workspace-specific collec
 **Knowledge base settings → Keep original uploads** is off by default and works independently of vector search. New LangRAG knowledge bases can parse PDF, Word (`.docx`), Markdown and TXT files with full-text search alone. You can read and search the parsed text and view any images the parser extracted. After import, LangBot schedules the temporary upload for cleanup and hides the original preview.
 To preview a PDF in its original layout, turn the setting on and save before uploading. Changes apply only to future uploads. Turning it off keeps previously saved originals available. Legacy LangRAG bases keep their existing retrieval method.
 
+### Troubleshooting uploads
+If LangRAG is unavailable, search for LangRAG in the Extension Market, make sure the plugin is installed and enabled in the current workspace, and refresh the knowledge base page. A parser extracts content, but the knowledge engine must still index it.
+If the upload dialog reports an error, check which step failed and why. If validation fails, choose a new file. If the file is still selected, use **Retry** to submit it again. If an internal server error persists, copy the request ID and ask your administrator to look it up in the server logs.
+
 ## Reading documents
 Open an initialized LangRAG knowledge base and select a document from the list to read it. Markdown displays headings, lists, tables and code. Retained PDFs open in the browser’s PDF viewer.
 On desktop, drag the divider between the document list and the reading pane to make the list wider or narrower. Double-click the divider to restore the default width. On narrow screens, select **Documents** to open the list in a side drawer.
@@ -42,8 +46,9 @@ Existing bindings keep their permissions. If you remove and re-add a base in the
 Keep editing enabled only in trusted chats. Anyone who can message that Agent may trigger a write, and changes publish without individual approval. For example, ask it to change “ships Friday” to “ships Thursday” in the shipping guide and report the new version. The Agent can list files, read a document in pages, create a document or replace one exact passage. A stale version or an ambiguous passage requires another read. You can review and restore revisions in the web editor.
 Use the Workspace assistant to review each proposed write. External agents can use MCP or `lbctl kb document` with the permissions of their account or API key. Per-base Agent grants apply only to the built-in chat tool.
 
-### Interrupted uploads
-Current LangRAG knowledge bases publish a document only after indexing succeeds. If processing fails or is interrupted, remove the entry from the document menu and upload the file again. Resolve interrupted uploads before changing the vector index. For legacy vector bases and external engines, ask an administrator to check the upstream task first.
+### Failed or interrupted uploads
+If a LangRAG document shows **Failed**, open its **…** menu, select **Delete**, confirm, and upload the file again. You can remove the failed entry and any partial index even when the LangRAG plugin is offline.
+Current LangRAG knowledge bases publish documents only after indexing succeeds. Remove **Interrupted** entries before uploading again or changing the vector index. For interrupted uploads in legacy vector bases or problems with external engines, ask an administrator to check the upstream task first.
 
 ### How agents read illustrations
 Full-text search locates passages by text or caption. A vision model can then receive nearby local images. The agent shares the budget across matching documents, up to three images per request, each limited to 1,600 pixels on the longest edge and 512 KiB. Include keywords near each figure. Text inside the image is not indexed automatically.

@@ -6,6 +6,7 @@ import inspect
 import mimetypes
 import os.path
 import uuid
+import weakref
 import zipfile
 from typing import Any
 
@@ -35,6 +36,7 @@ _MAX_ZIP_DOCUMENTS = 8
 _MAX_ZIP_FILE_BYTES = 10 * 1024 * 1024
 _MAX_ZIP_UNCOMPRESSED_BYTES = 40 * 1024 * 1024
 _MAX_ZIP_COMPRESSION_RATIO = 100
+_LARGE_PARSED_FILE_BYTES = 512 * 1024
 
 
 class RuntimeKnowledgeBase(KnowledgeBaseInterface):
@@ -133,6 +135,13 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
         except (WorkspaceRequiredError, ValueError) as exc:
             raise WorkspaceNotFoundError('Upload not found') from exc
 
+    async def _reserve_langrag_input(self) -> asyncio.Lock:
+        """Share a slot across KB reloads only while a task holds or waits for it."""
+        locks = self.ap.__dict__.setdefault('_knowledge_parsed_file_locks', weakref.WeakValueDictionary())
+        lock = locks.setdefault((self.execution_context.workspace_uuid, self.get_uuid()), asyncio.Lock())
+        await lock.acquire()
+        return lock
+
     @usage.observe_runtime('kb.file.ingest')
     async def _store_file_task(
         self,
@@ -158,6 +167,7 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
         confirmed_failure = False
         cleanup_upload = False
         status_visible = False
+        input_slot = None
         try:
             await run_in_workspace_uow(
                 self.ap,
@@ -183,10 +193,7 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
 
             task_context.set_current_action('Processing file')
 
-            # Get file size from storage
-            if file.artifact_id and file_size is None:
-                file_size = (await self._read_artifact_file(execution_context, file))['metadata']['size']
-            if file_size is None:
+            if file_size is None and not file.artifact_id:
                 file_size = await self.ap.storage_mgr.size_scoped_object_key(
                     execution_context,
                     file.file_name,
@@ -203,7 +210,18 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
             if parser_plugin_id:
                 task_context.set_current_action('Parsing file')
                 if file.artifact_id:
-                    file_bytes = (await self._read_artifact_file(execution_context, file))['content']
+                    # LangRAG serializes indexing per collection. Wait with just the
+                    # file's own Artifact binding, outside the admission transaction.
+                    # Legacy upload keys may be shared and removed by another task.
+                    if self.get_knowledge_engine_plugin_id() == LANGRAG_PLUGIN_ID and (
+                        file_size is None or file_size >= _LARGE_PARSED_FILE_BYTES
+                    ):
+                        input_slot = await self._reserve_langrag_input()
+                    artifact = await self._read_artifact_file(execution_context, file)
+                    if file_size is None:
+                        file_size = artifact['metadata']['size']
+                    file_bytes = artifact['content']
+                    del artifact
                 else:
                     file_bytes = await self.ap.storage_mgr.load_scoped_object_key(
                         execution_context,
@@ -220,6 +238,8 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
                 parsed_content = await self.ap.plugin_connector.call_parser(parser_plugin_id, parse_context, file_bytes)
                 del file_bytes  # Ingestion only needs the parser result and the storage handle.
                 dispatched = False
+            elif file.artifact_id and file_size is None:
+                file_size = (await self._read_artifact_file(execution_context, file))['metadata']['size']
 
             # Extract images before releasing the upload. Only references enter Markdown.
             images = set()
@@ -229,7 +249,7 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
                     markdown = parsed_content.get('text')
                 elif file.extension in {'md', 'markdown', 'txt'}:
                     raw = (await self._read_artifact_file(execution_context, file))['content']
-                    markdown = document_images.markdown_with_images(raw, archive)
+                    markdown = await asyncio.to_thread(document_images.markdown_with_images, raw, archive)
                     del raw
                 elif file.extension == 'pdf':
                     raw = (await self._read_artifact_file(execution_context, file))['content']
@@ -345,6 +365,8 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
                 self.ap.logger.warning(f'Knowledge ingestion recovery incomplete for file {file.uuid}', exc_info=True)
             raise
         finally:
+            if input_slot is not None:
+                input_slot.release()
             if self._ingestion_tasks.get(key) is current_task:
                 self._ingestion_tasks.pop(key, None)
             # Only release recovery material after an acknowledged terminal write.
@@ -1037,7 +1059,17 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
             raise RuntimeError(
                 'Cannot delete a file while ingestion is pending or processing; wait for the task to finish'
             )
-        incomplete = self._supports_markdown_index() and file.status in {'failed', 'interrupted'}
+        # Legacy LangRAG writes directly under the Host file ID. Only a confirmed
+        # failure is terminal there; an interrupted writer can still be active.
+        failed_vector_upload = (
+            self.get_knowledge_engine_plugin_id() == LANGRAG_PLUGIN_ID
+            and self.knowledge_base_entity.retrieval_mode in {'legacy', 'vector'}
+            and file.status == 'failed'
+            and file.engine_document_id in (None, file_id)
+        )
+        incomplete = failed_vector_upload or (
+            self._supports_markdown_index() and file.status in {'failed', 'interrupted'}
+        )
         if file.status == 'interrupted' and not incomplete:
             raise RuntimeError(
                 'Knowledge ingestion was interrupted; its remote outcome is unknown. '
@@ -1063,7 +1095,7 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
         await self._assert_execution_context(execution_context)
         async with self.ap.persistence_mgr.tenant_uow(execution_context.workspace_uuid):
             if incomplete:
-                await self._remove_incomplete_index(execution_context, file_id)
+                await self._remove_incomplete_index(execution_context, file_id, file.status)
             if self._supports_markdown_index():
                 await document_images.release_images(self.ap, execution_context, [file_id])
             if file.artifact_id:
@@ -1091,7 +1123,7 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
                     execution_context, self.get_uuid(), file_id
                 )
 
-    async def _remove_incomplete_index(self, execution_context, file_id):
+    async def _remove_incomplete_index(self, execution_context, file_id, status):
         """Only Core-owned LangRAG uploads can be retired without an upstream acknowledgement."""
         workspace = execution_context.workspace_uuid
         kb_id = self.get_uuid()
@@ -1099,7 +1131,12 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
         locked = await self.ap.persistence_mgr.execute_async(
             sqlalchemy.update(kb)
             .where(
-                kb.workspace_uuid == workspace, kb.uuid == kb_id, kb.deleting.is_(False), self._same_index_settings()
+                kb.workspace_uuid == workspace,
+                kb.uuid == kb_id,
+                kb.deleting.is_(False),
+                kb.knowledge_engine_plugin_id == LANGRAG_PLUGIN_ID,
+                kb.retrieval_mode == self.knowledge_base_entity.retrieval_mode,
+                self._same_index_settings(),
             )
             .values(updated_at=kb.updated_at)
         )
@@ -1110,16 +1147,18 @@ class RuntimeKnowledgeBase(KnowledgeBaseInterface):
                 file.workspace_uuid == workspace,
                 file.kb_id == kb_id,
                 file.uuid == file_id,
-                file.status.in_(('failed', 'interrupted')),
+                file.status == status,
             )
         )
         if pending.first() is None:
             raise WorkspaceNotFoundError('Incomplete upload not found')
-        # Pre-staging attempts may have written directly under the public ID.
-        generations = [upload_document_id(file_id), file_id]
-        for generation in generations:
-            await self.ap.rag_runtime_service.text_store.delete_document(execution_context, kb_id, generation)
-        if self.knowledge_base_entity.retrieval_mode in {'vector', 'hybrid'}:
+        generations = [file_id]
+        if self._supports_markdown_index():
+            # Pre-staging attempts may have written directly under the public ID.
+            generations.insert(0, upload_document_id(file_id))
+            for generation in generations:
+                await self.ap.rag_runtime_service.text_store.delete_document(execution_context, kb_id, generation)
+        if self.knowledge_base_entity.retrieval_mode != 'full_text':
             await self.ap.vector_db_mgr.delete_by_file_id(
                 execution_context=execution_context, knowledge_base_uuid=kb_id, file_ids=generations
             )

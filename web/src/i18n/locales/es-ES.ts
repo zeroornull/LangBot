@@ -475,7 +475,7 @@ const esES = {
       autoHelp:
         'Usa el renderizador de la instancia si hay uno configurado; si no, Space cuando hay una cuenta de LangBot iniciada',
       spaceHelp:
-        'Renderiza a través de la pasarela de LangBot Models; cada imagen consume 0,01 créditos y requiere una cuenta de LangBot',
+        'Renderiza a través de la pasarela de LangBot Models; cada imagen consume 0,1 créditos y requiere una cuenta de LangBot',
       customHelp:
         'Usa tu propio langbot-renderer, como el que inicia docker compose --profile all',
       offHelp:
@@ -489,7 +489,7 @@ const esES = {
       tokenOptional: 'Opcional',
       test: 'Probar conexión',
       testSpaceHelp:
-        'Renderiza una imagen pequeña con Space y consume 0,01 créditos',
+        'Renderiza una imagen pequeña con Space y consume 0,1 créditos',
       testCustomHelp: 'Llama a /healthz del servicio guardado',
       testOffHelp:
         'No hay ningún servicio que probar mientras está desactivado',
@@ -1366,6 +1366,7 @@ const esES = {
       misfire_grace_exceeded:
         'LangBot no estaba en ejecución a la hora programada.',
       user_cancelled: 'Detenida por un miembro.',
+      runner_cancelled: 'El ejecutor del Agent canceló esta ejecución.',
       host_lease_expired: 'LangBot se reinició mientras esto se ejecutaba.',
       host_shutdown: 'LangBot se apagó mientras esto se ejecutaba.',
       timeout: 'Tardó más que el tiempo de espera.',
@@ -3562,6 +3563,15 @@ const esES = {
       stepConfirm: 'Confirmar subida',
       stepResult: 'Resultado de la subida',
       startUpload: 'Iniciar subida',
+      loadFailedHint:
+        'No se pudo obtener la configuración de subida del plugin. Comprueba la conexión con el backend.',
+      localePreview: 'Vista previa por idioma',
+      localePreviewHint: 'Selecciona un idioma para ver la vista previa',
+      uploadProgress: 'Progreso de la subida',
+      syncingHint:
+        'Sincronizando con el mercado de extensiones. Espera un momento...',
+      uploadErrorHint:
+        'Se produjo un error durante la subida. Revísalo e inténtalo de nuevo.',
       uploadingTitle: 'Subiendo al mercado de extensiones...',
       uploadingDesc:
         'Empaquetando los archivos locales del plugin, validando el manifiesto y sincronizando con LangBot Space...',
@@ -4475,6 +4485,17 @@ const esES = {
       supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Hasta 10 MB',
       uploadSuccess: 'Se ha subido {{name}}',
       uploadError: 'Error al subir el archivo. Inténtalo de nuevo.',
+      langragUnavailable: 'LangRAG no está disponible',
+      langragRecovery:
+        'Comprueba que el complemento LangRAG esté instalado y habilitado en este espacio de trabajo y actualiza la página.',
+      checkFailed: 'No se pudo comprobar el archivo',
+      transferFailed: 'No se pudo subir el archivo',
+      importFailed: 'No se pudo añadir el documento a la base de conocimientos',
+      networkError: 'Comprueba la conexión de red e inténtalo de nuevo.',
+      reportError:
+        'Si el problema persiste, envía el ID de la solicitud al administrador para que revise los registros del servidor.',
+      errorCode: 'Código de error',
+      requestId: 'ID de solicitud',
       checkingFile: 'Comprobando el formato del archivo…',
       singleFileOnly:
         'Sube un archivo a la vez o usa un ZIP para subir varios.',
@@ -6757,7 +6778,7 @@ const esES = {
       },
       inputText: 'Texto a convertir',
       inputHtml: 'HTML a renderizar',
-      hint: 'Usa el image del resultado como imagen en un paso de respuesta. Si falla, text contiene el original para responder igualmente. Con LangBot Space cada imagen consume 0,01 créditos.',
+      hint: 'Usa el image del resultado como imagen en un paso de respuesta. Si falla, text contiene el original para responder igualmente. Con LangBot Space cada imagen consume 0,1 créditos.',
       width: 'Ancho',
       widthHint: 'Ancho de página en píxeles CSS; 800 por defecto',
     },

@@ -464,7 +464,7 @@ const viVN = {
       autoHelp:
         'Dùng trình kết xuất của phiên bản nếu đã cấu hình, nếu không thì dùng Space khi đã đăng nhập tài khoản LangBot',
       spaceHelp:
-        'Kết xuất qua cổng LangBot Models; mỗi ảnh trừ 0,01 tín dụng và cần tài khoản LangBot',
+        'Kết xuất qua cổng LangBot Models; mỗi ảnh trừ 0,1 tín dụng và cần tài khoản LangBot',
       customHelp:
         'Dùng langbot-renderer do bạn tự triển khai, ví dụ dịch vụ khởi động bằng docker compose --profile all',
       offHelp:
@@ -477,7 +477,7 @@ const viVN = {
         'Đã lưu một token; đổi URL hoặc nhập token mới sẽ thay thế nó',
       tokenOptional: 'Không bắt buộc',
       test: 'Kiểm tra kết nối',
-      testSpaceHelp: 'Kết xuất một ảnh nhỏ qua Space và trừ 0,01 tín dụng',
+      testSpaceHelp: 'Kết xuất một ảnh nhỏ qua Space và trừ 0,1 tín dụng',
       testCustomHelp: 'Gọi /healthz của dịch vụ đã lưu',
       testOffHelp: 'Không có dịch vụ nào để kiểm tra khi đang tắt',
       testPassed: 'Dịch vụ kết xuất hoạt động',
@@ -1342,6 +1342,7 @@ const viVN = {
         'Đã bỏ qua trong lúc nghỉ sau nhiều lần thất bại liên tiếp.',
       misfire_grace_exceeded: 'LangBot không chạy vào thời điểm đã lên lịch.',
       user_cancelled: 'Đã dừng bởi một thành viên.',
+      runner_cancelled: 'Trình chạy Agent đã hủy lần chạy này.',
       host_lease_expired: 'LangBot đã khởi động lại khi tác vụ này đang chạy.',
       host_shutdown: 'LangBot đã tắt khi tác vụ này đang chạy.',
       timeout: 'Mất nhiều thời gian hơn thời gian chờ.',
@@ -3489,6 +3490,13 @@ const viVN = {
       stepConfirm: 'Xác nhận tải lên',
       stepResult: 'Kết quả tải lên',
       startUpload: 'Bắt đầu tải lên',
+      loadFailedHint:
+        'Không thể lấy cấu hình tải plugin lên. Hãy kiểm tra kết nối với backend.',
+      localePreview: 'Xem trước theo ngôn ngữ',
+      localePreviewHint: 'Chọn ngôn ngữ bên dưới để xem trước',
+      uploadProgress: 'Tiến trình tải lên',
+      syncingHint: 'Đang đồng bộ với chợ tiện ích mở rộng. Vui lòng chờ...',
+      uploadErrorHint: 'Đã xảy ra lỗi khi tải lên. Hãy kiểm tra rồi thử lại.',
       uploadingTitle: 'Đang tải lên chợ tiện ích...',
       uploadingDesc:
         'Đang đóng gói tệp plugin cục bộ, kiểm tra manifest và đồng bộ với LangBot Space...',
@@ -4386,6 +4394,17 @@ const viVN = {
       supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Tối đa 10 MB',
       uploadSuccess: 'Đã tải {{name}} lên',
       uploadError: 'Không tải được tệp. Vui lòng thử lại.',
+      langragUnavailable: 'LangRAG không khả dụng',
+      langragRecovery:
+        'Hãy kiểm tra xem plugin LangRAG đã được cài đặt và bật trong không gian làm việc này chưa, rồi tải lại trang.',
+      checkFailed: 'Không thể kiểm tra tệp',
+      transferFailed: 'Không thể tải tệp lên',
+      importFailed: 'Không thể thêm tài liệu vào cơ sở kiến thức',
+      networkError: 'Kiểm tra kết nối mạng rồi thử lại.',
+      reportError:
+        'Nếu lỗi vẫn xảy ra, hãy gửi ID yêu cầu cho quản trị viên để kiểm tra nhật ký máy chủ.',
+      errorCode: 'Mã lỗi',
+      requestId: 'ID yêu cầu',
       checkingFile: 'Đang kiểm tra định dạng tệp…',
       singleFileOnly: 'Tải từng tệp một hoặc dùng ZIP để tải nhiều tệp.',
       emptyFile: 'Tệp trống. Vui lòng chọn tệp có nội dung.',
@@ -6620,7 +6639,7 @@ const viVN = {
       },
       inputText: 'Văn bản cần chuyển',
       inputHtml: 'HTML cần kết xuất',
-      hint: 'Dùng image trong kết quả làm ảnh ở bước trả lời. Nếu thất bại, text chứa nội dung gốc để vẫn trả lời được. Qua LangBot Space mỗi ảnh trừ 0,01 tín dụng.',
+      hint: 'Dùng image trong kết quả làm ảnh ở bước trả lời. Nếu thất bại, text chứa nội dung gốc để vẫn trả lời được. Qua LangBot Space mỗi ảnh trừ 0,1 tín dụng.',
       width: 'Chiều rộng',
       widthHint: 'Chiều rộng trang (pixel CSS); mặc định 800',
     },

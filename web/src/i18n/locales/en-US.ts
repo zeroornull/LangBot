@@ -462,7 +462,7 @@ const enUS = {
       autoHelp:
         'Uses the instance renderer if one is configured, otherwise Space once a LangBot account is logged in',
       spaceHelp:
-        'Renders through the LangBot Models gateway; each image uses 0.01 credits and needs a LangBot account',
+        'Renders through the LangBot Models gateway; each image uses 0.1 credits and needs a LangBot account',
       customHelp:
         'Uses your own langbot-renderer, such as the one started by docker compose --profile all',
       offHelp:
@@ -476,7 +476,7 @@ const enUS = {
       tokenOptional: 'Optional',
       test: 'Test connection',
       testSpaceHelp:
-        'Renders one small image through Space and uses 0.01 credits',
+        'Renders one small image through Space and uses 0.1 credits',
       testCustomHelp: 'Calls /healthz on the saved service',
       testOffHelp: 'There is no service to test while it is off',
       testPassed: 'Render service is working',
@@ -1342,6 +1342,7 @@ const enUS = {
       circuit_open: 'Skipped while cooling down after repeated failures.',
       misfire_grace_exceeded: 'LangBot was not running at the scheduled time.',
       user_cancelled: 'Stopped by a member.',
+      runner_cancelled: 'The Agent runner cancelled this run.',
       host_lease_expired: 'LangBot restarted while this was running.',
       host_shutdown: 'LangBot shut down while this was running.',
       timeout: 'Took longer than the timeout.',
@@ -3504,6 +3505,14 @@ const enUS = {
       stepConfirm: 'Confirm & Upload',
       stepResult: 'Upload Result',
       startUpload: 'Start Upload',
+      loadFailedHint:
+        'Could not read the plugin upload settings. Check the connection to the backend.',
+      localePreview: 'Language preview',
+      localePreviewHint: 'Select a language below to preview it',
+      uploadProgress: 'Upload progress',
+      syncingHint: 'Syncing with the Extension Market. Please wait...',
+      uploadErrorHint:
+        'Something went wrong during the upload. Check and try again.',
       uploadingTitle: 'Uploading to Extension Market...',
       uploadingDesc:
         'Packaging local plugin files, validating manifest, and syncing to LangBot Space...',
@@ -4404,6 +4413,17 @@ const enUS = {
       supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Up to 10 MB',
       uploadSuccess: 'Uploaded {{name}}',
       uploadError: 'Upload failed. Please try again.',
+      langragUnavailable: 'LangRAG is unavailable',
+      langragRecovery:
+        'Check that the LangRAG plugin is installed and enabled in this workspace, then refresh the page.',
+      checkFailed: 'File check failed',
+      transferFailed: 'File upload failed',
+      importFailed: 'Could not add the document to the knowledge base',
+      networkError: 'Check your network connection and try again.',
+      reportError:
+        'If this happens again, share the request ID with your administrator so they can check the server logs.',
+      errorCode: 'Error code',
+      requestId: 'Request ID',
       checkingFile: 'Checking file format…',
       singleFileOnly:
         'Upload one file at a time or use a ZIP for multiple files.',
@@ -6649,7 +6669,7 @@ const enUS = {
       },
       inputText: 'Text to convert',
       inputHtml: 'HTML to render',
-      hint: "Put the result's image into a Reply step image. If rendering fails, text holds the original so you can still reply. Through LangBot Space each image uses 0.01 credits.",
+      hint: "Put the result's image into a Reply step image. If rendering fails, text holds the original so you can still reply. Through LangBot Space each image uses 0.1 credits.",
       width: 'Width',
       widthHint: 'Page width in CSS pixels; default 800',
     },

@@ -478,7 +478,7 @@ const ptBR = {
       autoHelp:
         'Usa o renderizador da instância, se houver; senão, o Space quando uma conta LangBot estiver conectada',
       spaceHelp:
-        'Renderiza pelo gateway LangBot Models; cada imagem consome 0,01 crédito e exige uma conta LangBot',
+        'Renderiza pelo gateway LangBot Models; cada imagem consome 0,1 crédito e exige uma conta LangBot',
       customHelp:
         'Usa o seu próprio langbot-renderer, como o iniciado por docker compose --profile all',
       offHelp:
@@ -492,7 +492,7 @@ const ptBR = {
       tokenOptional: 'Opcional',
       test: 'Testar conexão',
       testSpaceHelp:
-        'Renderiza uma imagem pequena pelo Space e consome 0,01 crédito',
+        'Renderiza uma imagem pequena pelo Space e consome 0,1 crédito',
       testCustomHelp: 'Chama /healthz do serviço salvo',
       testOffHelp: 'Não há serviço para testar enquanto estiver desativado',
       testPassed: 'O serviço de renderização está funcionando',
@@ -1377,6 +1377,7 @@ const ptBR = {
       misfire_grace_exceeded:
         'O LangBot não estava em execução no horário agendado.',
       user_cancelled: 'Parada por um membro.',
+      runner_cancelled: 'O Runner do Agente cancelou esta execução.',
       host_lease_expired: 'O LangBot foi reiniciado durante esta execução.',
       host_shutdown: 'O LangBot foi desligado durante esta execução.',
       timeout: 'Excedeu o tempo limite.',
@@ -3578,6 +3579,14 @@ const ptBR = {
       stepConfirm: 'Confirmar e enviar',
       stepResult: 'Resultado do envio',
       startUpload: 'Iniciar envio',
+      loadFailedHint:
+        'Não foi possível obter as configurações de envio do plugin. Verifique a conexão com o backend.',
+      localePreview: 'Prévia por idioma',
+      localePreviewHint: 'Selecione um idioma abaixo para ver a prévia',
+      uploadProgress: 'Progresso do envio',
+      syncingHint: 'Sincronizando com o mercado de extensões. Aguarde...',
+      uploadErrorHint:
+        'Ocorreu um erro durante o envio. Verifique e tente novamente.',
       uploadingTitle: 'Enviando para a Loja de extensões...',
       uploadingDesc:
         'Empacotando os arquivos locais do plugin, validando o manifesto e sincronizando com o LangBot Space...',
@@ -4488,6 +4497,18 @@ const ptBR = {
       supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Até 10 MB',
       uploadSuccess: '{{name}} enviado',
       uploadError: 'Falha no envio. Tente novamente.',
+      langragUnavailable: 'O LangRAG está indisponível',
+      langragRecovery:
+        'Verifique se o plugin LangRAG está instalado e ativado neste espaço de trabalho e atualize a página.',
+      checkFailed: 'Falha ao verificar o arquivo',
+      transferFailed: 'Falha ao enviar o arquivo',
+      importFailed:
+        'Não foi possível adicionar o documento à base de conhecimento',
+      networkError: 'Verifique a conexão de rede e tente novamente.',
+      reportError:
+        'Se o problema persistir, envie o ID da solicitação ao administrador para que ele verifique os logs do servidor.',
+      errorCode: 'Código de erro',
+      requestId: 'ID da solicitação',
       checkingFile: 'Verificando formato do arquivo…',
       singleFileOnly:
         'Envie um arquivo por vez ou use um ZIP para vários arquivos.',
@@ -6787,7 +6808,7 @@ const ptBR = {
       },
       inputText: 'Texto a converter',
       inputHtml: 'HTML a renderizar',
-      hint: 'Use o image do resultado como imagem em uma etapa de resposta. Se falhar, text traz o original para você responder mesmo assim. Pelo LangBot Space cada imagem consome 0,01 crédito.',
+      hint: 'Use o image do resultado como imagem em uma etapa de resposta. Se falhar, text traz o original para você responder mesmo assim. Pelo LangBot Space cada imagem consome 0,1 crédito.',
       width: 'Largura',
       widthHint: 'Largura da página em pixels CSS; padrão 800',
     },
